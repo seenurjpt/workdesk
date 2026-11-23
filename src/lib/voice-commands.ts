@@ -25,8 +25,10 @@ export type VoiceCommand =
   | { type: "cancel" }
   /** Everyday small talk the assistant answers itself (no Gemini needed). */
   | { type: "smallTalk"; topics: SmallTalkTopic[] }
-  /** A conversational answer written by Gemini. */
+  /** A conversational answer written by Gemini (always about WorkDesk or the user's work). */
   | { type: "reply"; text: string }
+  /** Not about WorkDesk (general knowledge, coding, jokes …): declined with fixed text. */
+  | { type: "outOfScope"; heard: string }
   | { type: "unknown"; heard: string };
 
 export type SmallTalkTopic =

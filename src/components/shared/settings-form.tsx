@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
+  AudioLines,
   Bell,
   Clock,
   Database,
@@ -23,6 +24,7 @@ import { ElasticSlider } from "@/components/ui/elastic-slider";
 import { useThemeChoice } from "@/components/shared/theme-toggle";
 import { InstallApp } from "@/components/shared/install-app";
 import { StatusManager } from "@/components/statuses/status-manager";
+import { VoiceSettings } from "@/components/voice/voice-settings";
 import { useReminders } from "@/components/reminders/reminder-provider";
 import type { ReminderPrefs } from "@/lib/reminders";
 import { TONES, playTone, type Tone } from "@/lib/sound";
@@ -360,6 +362,15 @@ export function SettingsForm({ user, timezones }: { user: UserSettingsDTO; timez
               </Button>
             ))}
           </div>
+        </SettingsCard>
+
+        <SettingsCard
+          id="voice"
+          icon={AudioLines}
+          title="Voice assistant"
+          description="How the assistant sounds when it answers (press M to talk to it)."
+        >
+          <VoiceSettings firstName={user.name.trim().split(/\s+/)[0]} />
         </SettingsCard>
 
         <SettingsCard

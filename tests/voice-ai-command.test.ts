@@ -6,7 +6,54 @@ const VOCAB = {
   projects: [{ id: "p1", name: "Client A" }],
   tags: ["finance"],
 };
-const map = (raw: unknown) => toVoiceCommand(aiResultSchema.parse(raw), VOCAB);
+const map = (raw: Record<string, unknown>) =>
+  toVoiceCommand(aiResultSchema.parse({ scope: "workdesk", ...raw }), VOCAB);
+
+describe("guardrail: WorkDesk only", () => {
+  it("never passes on an off-topic answer, whatever Gemini wrote", () => {
+    expect(
+      map({
+        transcript: "what is ReactJS",
+        scope: "off_topic",
+        action: "reply",
+        reply: "ReactJS is a popular JavaScript library…",
+      }),
+    ).toEqual({ type: "outOfScope", heard: "what is ReactJS" });
+    // Off-topic with an action: no action happens either.
+    expect(map({ transcript: "x", scope: "off_topic", action: "navigate", target: "/notes" })).toEqual(
+      { type: "outOfScope", heard: "x" },
+    );
+  });
+
+  it("treats a missing scope as off-topic (fails closed)", () => {
+    expect(
+      toVoiceCommand(aiResultSchema.parse({ transcript: "x", action: "reply", reply: "hi" }), VOCAB),
+    ).toEqual({ type: "outOfScope", heard: "x" });
+  });
+
+  it("small talk can only reply", () => {
+    expect(map({ transcript: "x", scope: "small_talk", action: "add_task", task_text: "y" })).toEqual(
+      { type: "unknown", heard: "x" },
+    );
+    expect(map({ transcript: "hi", scope: "small_talk", action: "reply", reply: "Hi!" })).toEqual({
+      type: "reply",
+      text: "Hi!",
+    });
+  });
+
+  it("keeps in-scope replies speakable and short", () => {
+    const out = map({
+      transcript: "x",
+      scope: "user_work",
+      action: "reply",
+      reply: `**Start** with the invoice. See https://example.com ${"More detail. ".repeat(40)}`,
+    });
+    expect(out.type).toBe("reply");
+    const text = (out as { text: string }).text;
+    expect(text).not.toMatch(/\*|https?:/);
+    expect(text.length).toBeLessThanOrEqual(281);
+  });
+});
 
 describe("Gemini answer → voice command", () => {
   it("adds tasks with Gemini's quick-add text as is", () => {

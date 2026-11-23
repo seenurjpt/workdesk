@@ -18,15 +18,10 @@ import { useGlobalSearch } from "@/components/shared/global-search";
 import { useThemeChoice } from "@/components/shared/theme-toggle";
 import { useFocus } from "@/components/focus/focus-provider";
 import { useOffline } from "@/components/shared/offline-provider";
-import {
-  hasSpeechRecognition,
-  recognitionLang,
-  speechEngine,
-  useSpeechInput,
-} from "@/hooks/use-speech-input";
+import { hasSpeechRecognition, speechEngine, useSpeechInput } from "@/hooks/use-speech-input";
+import { speak, stopSpeaking, useVoicePrefs } from "@/lib/voice-prefs";
 import { hasModelConsent, loadModel } from "@/lib/local-speech";
 import { cloudCommand, isCloudSpeechEnabled, warmUpCloudSpeech } from "@/lib/cloud-speech";
-import { usePersistentBool } from "@/hooks/use-persistent-bool";
 import { useTaskMutations, VIEW_KEY } from "@/hooks/use-task-mutations";
 import { formatDue } from "@/lib/format";
 import { isNetworkError } from "@/lib/offline-queue";
@@ -100,64 +95,6 @@ export function VoiceAssistantProvider({ children }: { children: ReactNode }) {
   );
 }
 
-/* ---------- speaking back ---------- */
-
-/**
- * Held at module level: Chrome can garbage-collect an utterance that nothing references while
- * it is still speaking, and then `onend` never fires (the orb would pulse forever).
- */
-let currentUtterance: SpeechSynthesisUtterance | null = null;
-
-/** A natural-sounding English voice when the system has one. */
-function pickVoice(synth: SpeechSynthesis, lang: string): SpeechSynthesisVoice | undefined {
-  const voices = synth.getVoices();
-  const english = voices.filter((v) => v.lang.toLowerCase().startsWith("en"));
-  return (
-    english.find((v) => v.lang === lang && /natural|neural|google|samantha|aria|jenny/i.test(v.name)) ??
-    english.find((v) => /natural|neural|google|samantha|aria|jenny/i.test(v.name)) ??
-    english.find((v) => v.lang === lang) ??
-    english.find((v) => v.default) ??
-    english[0]
-  );
-}
-
-function speak(text: string, onSpeaking?: (speaking: boolean) => void) {
-  try {
-    const synth = window.speechSynthesis;
-    if (!synth) return;
-    synth.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = recognitionLang();
-    const voice = pickVoice(synth, u.lang);
-    if (voice) u.voice = voice;
-    u.rate = 1.05;
-    u.onstart = () => onSpeaking?.(true);
-    u.onend = u.onerror = () => {
-      if (currentUtterance === u) currentUtterance = null;
-      onSpeaking?.(false);
-    };
-    currentUtterance = u;
-    // Chrome drops an utterance queued in the same tick as cancel(), and can be left paused after
-    // speech recognition ends; a short delay and resume() avoid both.
-    setTimeout(() => {
-      if (currentUtterance !== u) return;
-      synth.resume();
-      synth.speak(u);
-    }, 60);
-  } catch {
-    /* no speech synthesis: the reply is still shown */
-  }
-}
-
-function stopSpeaking() {
-  try {
-    currentUtterance = null;
-    window.speechSynthesis?.cancel();
-  } catch {
-    /* ignore */
-  }
-}
-
 /* ---------- the panel ---------- */
 
 /** "reply": answered small talk; stays open so the conversation can carry on. */
@@ -205,7 +142,7 @@ function VoicePanel({ closing, onClose }: { closing: boolean; onClose: () => voi
   const { timer, stop: stopTimer } = useFocus();
   const { toggleDone } = useTaskMutations();
   const offline = useOffline();
-  const [muted, setMuted] = usePersistentBool("workdesk:voice-replies-muted");
+  const [{ muted }, setVoicePrefs] = useVoicePrefs();
 
   const [phase, setPhase] = useState<Phase>("listening");
   const [heard, setHeard] = useState("");
@@ -226,10 +163,10 @@ function VoicePanel({ closing, onClose }: { closing: boolean; onClose: () => voi
       if (closed.current) return;
       setPhase(next);
       setReply(r);
-      if (!muted) speak(r.say ?? r.text, setSpeaking);
+      speak(r.say ?? r.text, { onSpeaking: setSpeaking }); // no-op when muted
       if (autoClose) closeTimer.current = setTimeout(onClose, 2400);
     },
-    [muted, onClose],
+    [onClose],
   );
 
   async function addTask(spoken: string, formatted = false) {
@@ -308,7 +245,7 @@ function VoicePanel({ closing, onClose }: { closing: boolean; onClose: () => voi
       }
       case "search":
         stopSpeaking();
-        if (!muted) speak(`Searching for ${cmd.query}`);
+        speak(`Searching for ${cmd.query}`);
         onClose();
         globalSearch.openWith(cmd.query);
         return;
@@ -347,6 +284,16 @@ function VoicePanel({ closing, onClose }: { closing: boolean; onClose: () => voi
       }
       case "reply":
         return finish("reply", { text: cmd.text }, false);
+      case "outOfScope":
+        // Fixed text (never model-written), plus the example chips to steer back to the app.
+        return finish(
+          "confused",
+          {
+            text: "I can only help with WorkDesk: your tasks, notes and day. Try one of these:",
+            say: "Sorry, I can only help with WorkDesk, like your tasks, notes and schedule.",
+          },
+          false,
+        );
       case "cancel":
         stopSpeaking();
         return onClose();
@@ -366,13 +313,13 @@ function VoicePanel({ closing, onClose }: { closing: boolean; onClose: () => voi
   async function understand(
     spoken: string,
     preset: { transcript: string; command?: VoiceCommand } | null,
-  ): Promise<VoiceCommand | null> {
+  ): Promise<VoiceCommand | "failed" | null> {
     if (preset?.command && preset.transcript.trim() === spoken.trim()) return preset.command;
     if (!isCloudSpeechEnabled() || !offline.online) return null;
     try {
       return (await cloudCommand({ text: spoken })).command ?? null;
     } catch {
-      return null;
+      return "failed";
     }
   }
 
@@ -390,7 +337,20 @@ function VoicePanel({ closing, onClose }: { closing: boolean; onClose: () => voi
     try {
       // The rules first: instant, free and offline. Gemini only for what they don't recognise.
       let cmd = parseVoiceCommand(spoken, vocab);
-      if (cmd.type === "unknown") cmd = (await understand(spoken, preset)) ?? cmd;
+      if (cmd.type === "unknown") {
+        const ai = await understand(spoken, preset);
+        if (ai === "failed") {
+          return finish(
+            "confused",
+            {
+              text: "The assistant is busy right now. Please try again in a moment, or try one of these:",
+              say: "Sorry, I'm a bit busy right now. Please try again in a moment.",
+            },
+            false,
+          );
+        }
+        cmd = ai ?? cmd;
+      }
       if (closed.current) return;
       await run(cmd);
     } catch {
@@ -567,7 +527,7 @@ function VoicePanel({ closing, onClose }: { closing: boolean; onClose: () => voi
             type="button"
             onClick={() => {
               if (!muted) stopSpeaking();
-              setMuted(!muted);
+              setVoicePrefs({ muted: !muted });
             }}
             aria-pressed={!muted}
             aria-label={muted ? "Turn on spoken replies" : "Turn off spoken replies"}

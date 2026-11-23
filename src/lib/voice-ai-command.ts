@@ -23,15 +23,33 @@ export const AI_ACTIONS = [
   "unknown",
 ] as const;
 
+/**
+ * What the request is about. The guardrail: the assistant only helps with WorkDesk, so anything
+ * Gemini labels "off_topic" (or forgets to label) is answered with our own fixed text, never
+ * with whatever Gemini wrote.
+ */
+export const AI_SCOPES = [
+  /** Using WorkDesk: actions, pages, features, how-to. */
+  "workdesk",
+  /** The user's own tasks, notes, projects, schedule and day plan. */
+  "user_work",
+  /** Greetings, thanks, "how are you", "who are you", goodbye. */
+  "small_talk",
+  /** Anything else: general knowledge, coding, news, maths, jokes, advice unrelated to their work. */
+  "off_topic",
+] as const;
+
 export const aiResultSchema = z.object({
   transcript: z.string().max(2000).default(""),
+  scope: z.enum(AI_SCOPES).default("off_topic"),
   action: z.enum(AI_ACTIONS).default("unknown"),
   target: z.string().max(300).optional(),
   task_text: z.string().max(500).optional(),
   title: z.string().max(200).optional(),
   query: z.string().max(200).optional(),
   theme: z.enum(["light", "dark", "system"]).optional(),
-  reply: z.string().max(400).optional(),
+  // Generous here so a wordy answer is shortened by `cleanReply` instead of failing the request.
+  reply: z.string().max(4000).optional(),
 });
 export type AiResult = z.infer<typeof aiResultSchema>;
 
@@ -40,6 +58,11 @@ export const AI_RESPONSE_JSON_SCHEMA = {
   type: "object",
   properties: {
     transcript: { type: "string", description: "Exactly what the user said, verbatim." },
+    scope: {
+      type: "string",
+      enum: [...AI_SCOPES],
+      description: "What the request is about (see Scope). Decide this before the action.",
+    },
     action: { type: "string", enum: [...AI_ACTIONS] },
     target: {
       type: "string",
@@ -57,7 +80,7 @@ export const AI_RESPONSE_JSON_SCHEMA = {
       description: "reply only: a short, friendly spoken answer (one or two sentences).",
     },
   },
-  required: ["transcript", "action"],
+  required: ["transcript", "scope", "action"],
 } as const;
 
 /** JSON Schema for transcription only (quick add, search box). */
@@ -92,9 +115,34 @@ function navigateTo(target: string | undefined, vocab: CommandVocabulary): Voice
   return null;
 }
 
+/** Replies longer than this are cut at a sentence end (they are read aloud). */
+const MAX_REPLY = 280;
+
+/** Plain, speakable text: no markdown, links or code, at most a few sentences. */
+function cleanReply(reply: string): string {
+  let t = reply
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/https?:\/\/\S+/g, " ")
+    .replace(/[*_`#>]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (t.length > MAX_REPLY) {
+    const cut = t.slice(0, MAX_REPLY);
+    const end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "));
+    t = end > 40 ? cut.slice(0, end + 1) : `${cut.replace(/\s+\S*$/, "")}…`;
+  }
+  return t;
+}
+
 export function toVoiceCommand(result: AiResult, vocab: CommandVocabulary): VoiceCommand {
   const unknown: VoiceCommand = { type: "unknown", heard: result.transcript };
   const text = (s: string | undefined) => s?.trim() ?? "";
+  // The guardrail. Off-topic means no action and none of Gemini's words, whatever it chose.
+  if (result.scope === "off_topic") return { type: "outOfScope", heard: result.transcript };
+  // Small talk only ever gets a reply, never an action.
+  if (result.scope === "small_talk" && result.action !== "reply" && result.action !== "cancel") {
+    return unknown;
+  }
   switch (result.action) {
     case "navigate":
       return navigateTo(result.target, vocab) ?? unknown;
@@ -123,7 +171,7 @@ export function toVoiceCommand(result: AiResult, vocab: CommandVocabulary): Voic
     case "cancel":
       return { type: "cancel" };
     case "reply": {
-      const reply = text(result.reply);
+      const reply = cleanReply(text(result.reply));
       return reply ? { type: "reply", text: reply } : unknown;
     }
     default:
