@@ -1,10 +1,13 @@
 import { Types } from "mongoose";
 import { connectDb } from "@/lib/db";
 import { Project } from "@/models/Project";
+import { Note } from "@/models/Note";
 import { Task } from "@/models/Task";
+import { User } from "@/models/User";
 import type { ProjectInput } from "@/schemas";
 import type { ProjectDTO } from "@/lib/types";
 import { toProjectDTO } from "./serialize";
+import { stopTimer } from "./timer";
 
 const PALETTE = ["#00b97a", "#3b82f6", "#f59e0b", "#e5484d", "#8b5cf6", "#06b6d4", "#ec4899"];
 
@@ -50,6 +53,42 @@ export async function updateProject(
     { returnDocument: "after" },
   ).lean();
   return doc ? toProjectDTO(doc) : null;
+}
+
+/**
+ * Deletes a project for good. Its tasks go to Trash (recoverable for 30 days, restored into the
+ * Inbox since the project no longer exists); its notes stay but lose the project link.
+ */
+export async function deleteProject(
+  userId: string,
+  id: string,
+  now = new Date(),
+): Promise<{ name: string; trashedTasks: number } | null> {
+  await connectDb();
+  const uid = new Types.ObjectId(userId);
+  const pid = new Types.ObjectId(id);
+  const project = await Project.findOne({ _id: pid, userId: uid }).lean();
+  if (!project) return null;
+
+  const live = await Task.find({ userId: uid, projectId: pid, deletedAt: null })
+    .select("_id")
+    .lean();
+  const liveIds = new Set(live.map((t) => String(t._id)));
+  const user = await User.findById(uid).select("activeTimer").lean();
+  const running = user?.activeTimer?.taskId ? String(user.activeTimer.taskId) : null;
+  if (running && liveIds.has(running)) await stopTimer(userId, now);
+
+  const [trashed] = await Promise.all([
+    Task.updateMany(
+      { userId: uid, projectId: pid, deletedAt: null },
+      { $set: { deletedAt: now } },
+    ),
+    Note.updateMany({ userId: uid, projectId: pid }, { $unset: { projectId: 1 } }),
+  ]);
+  // Every task of the project is in Trash now; drop the link so a restore lands in the Inbox.
+  await Task.updateMany({ userId: uid, projectId: pid }, { $unset: { projectId: 1 } });
+  await Project.deleteOne({ _id: pid, userId: uid });
+  return { name: project.name, trashedTasks: trashed.modifiedCount };
 }
 
 export async function reorderProjects(userId: string, ids: string[]): Promise<void> {

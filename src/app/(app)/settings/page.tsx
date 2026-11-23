@@ -12,7 +12,19 @@ export default async function SettingsPage() {
   return (
     <PageContainer>
       <PageHeader title="Settings" subtitle="Profile, timezone and appearance." />
-      <SettingsForm user={user} timezones={timezones} />
+      {/* Keyed on the saved values: when they change elsewhere (e.g. by voice, through Zeno), the
+          form starts again from the new values instead of showing its stale copy. */}
+      <SettingsForm
+        key={JSON.stringify([
+          user.name,
+          user.timezone,
+          user.weekStartsOn,
+          user.workHours,
+          user.reminderPrefs,
+        ])}
+        user={user}
+        timezones={timezones}
+      />
     </PageContainer>
   );
 }

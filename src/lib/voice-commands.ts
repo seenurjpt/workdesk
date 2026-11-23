@@ -5,6 +5,18 @@
  */
 
 import { normalizeName } from "@/lib/voice-input";
+import { parseSettingPhrase, type SettingChange } from "@/lib/voice-settings";
+
+/** The assistant's name, everywhere users see or hear it. */
+export const ASSISTANT_NAME = "Zeno";
+/**
+ * "Zeno" and how speech engines tend to mishear it. Saying the name is just addressing the
+ * assistant ("hey Zeno, open notes"), so it is removed before matching.
+ */
+const NAME_WORDS = "zeno|xeno|zino|zeeno|zenno|zenoh|zeenoh";
+const NAME_ANYWHERE = new RegExp(`\\b(?:${NAME_WORDS})\\b`, "gi");
+/** Non-global twin for `.test()` (a global regex keeps `lastIndex` between calls). */
+const HAS_NAME = new RegExp(`\\b(?:${NAME_WORDS})\\b`, "i");
 
 export interface CommandVocabulary {
   projects: { id: string; name: string }[];
@@ -19,7 +31,9 @@ export type VoiceCommand =
   | { type: "newMeeting" }
   | { type: "search"; query: string }
   | { type: "complete"; query: string }
-  | { type: "theme"; value: "light" | "dark" | "system" }
+  /** "toggle": flip whatever is showing now (light ↔ dark). */
+  | { type: "theme"; value: "light" | "dark" | "system" | "toggle" }
+  | { type: "setting"; change: SettingChange }
   | { type: "stopTimer" }
   | { type: "help" }
   | { type: "cancel" }
@@ -71,7 +85,10 @@ const SMALL_TALK: [string, SmallTalkTopic][] = [
     "who are you|what are you|what's your name|what is your name|who is this|who am i talking to",
     "whoAreYou",
   ],
-  ["what time is it(?: now)?|what's the time(?: now)?|what is the time(?: now)?|tell me the time", "time"],
+  [
+    "what time is it(?: now)?|what's the time(?: now)?|what is the time(?: now)?|tell me the time",
+    "time",
+  ],
   [
     "what(?:'s| is) (?:the )?(?:date|day)(?: today)?|what day is (?:it|today)(?: today)?|what's today|today's date|what is today's date",
     "date",
@@ -82,14 +99,15 @@ const SMALL_TALK_RE = SMALL_TALK.map(
 );
 
 function smallTalk(raw: string): SmallTalkTopic[] | undefined {
-  let t = raw
-    .toLowerCase()
-    .replace(/[’]/g, "'")
+  const lower = raw.toLowerCase().replace(/[’]/g, "'");
+  let t = lower
+    .replace(NAME_ANYWHERE, " ")
     .replace(/[.,!?。;:-]+/g, " ")
     .replace(/\s+/g, " ")
     .trim()
     .replace(/^(?:ok|okay|so|um+|uh+|oh)\s+/, "");
-  if (!t) return undefined;
+  // Just the name ("Zeno?") is a hello.
+  if (!t) return HAS_NAME.test(lower) ? ["greeting"] : undefined;
   const topics: SmallTalkTopic[] = [];
   // Eat one phrase at a time from the front; give up as soon as something else is said.
   while (t) {
@@ -146,9 +164,11 @@ export const PAGES: { words: string[]; path: string; label: string }[] = [
   { words: ["general", "general project", "no project"], path: "/general", label: "General" },
 ];
 
-const FILLER =
-  /^(?:(?:hey|ok|okay|so|um+|uh+|please|can you|could you|would you|will you|i want to|i'd like to|i would like to|let's|lets|just)\s+)+/i;
-const TRAILING = /\s+(?:please|for me|now|thanks|thank you)$/i;
+const FILLER = new RegExp(
+  `^(?:(?:hey|hi|ok|okay|so|um+|uh+|please|can you|could you|would you|will you|i want to|i'd like to|i would like to|let's|lets|just|${NAME_WORDS}),?\\s+)+`,
+  "i",
+);
+const TRAILING = new RegExp(`,?\\s+(?:please|for me|now|thanks|thank you|${NAME_WORDS})$`, "i");
 
 function clean(text: string): string {
   let t = text
@@ -220,6 +240,19 @@ export function parseVoiceCommand(raw: string, vocab: CommandVocabulary): VoiceC
     return { type: "theme", value };
   }
   if (/^(?:turn off|disable)\s+dark\s+mode$/.test(lower)) return { type: "theme", value: "light" };
+  if (/^(?:turn off|disable)\s+light\s+mode$/.test(lower)) return { type: "theme", value: "dark" };
+  // "toggle the theme", "switch theme", "flip dark mode", "change the colour scheme"
+  if (
+    /^(?:toggle|switch|change|flip|swap|invert)\s+(?:the\s+|my\s+)?(?:theme|themes|colou?r\s+scheme|colou?rs|appearance|mode|dark\s+mode|light\s+mode|dark\s+and\s+light(?:\s+mode)?)$/.test(
+      lower,
+    )
+  ) {
+    return { type: "theme", value: "toggle" };
+  }
+
+  // Settings: "turn off quiet hours", "speak faster", "start my week on monday" …
+  const setting = parseSettingPhrase(lower);
+  if (setting) return { type: "setting", change: setting };
 
   // Timer
   if (
@@ -331,7 +364,7 @@ export function smallTalkReply(
   if (has("howAreYou")) parts.push("I'm doing great, thanks for asking!");
   if (has("whoAreYou")) {
     parts.push(
-      "I'm your WorkDesk assistant. I can open pages, add tasks, search, mark tasks done, and start notes.",
+      `I'm ${ASSISTANT_NAME}, your WorkDesk assistant. I can open pages, add tasks, search, mark tasks done, and start notes.`,
     );
   }
   if (has("time")) {

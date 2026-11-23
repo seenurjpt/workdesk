@@ -47,6 +47,7 @@ import { useApp } from "@/components/shared/user-context";
 import { cn } from "@/lib/utils";
 import { useTrashFx } from "@/components/shared/trash-bin";
 import { isTypingTarget } from "@/lib/typing-target";
+import { ASSISTANT_NAME } from "@/lib/voice-commands";
 
 interface GlobalSearchContextValue {
   open: () => void;
@@ -244,9 +245,9 @@ export function GlobalSearchHost() {
       },
       {
         id: "voice-assistant",
-        label: "Voice assistant",
+        label: `Talk to ${ASSISTANT_NAME} (voice assistant)`,
         group: "Create",
-        keywords: "speak talk command microphone mic agent",
+        keywords: "zeno voice assistant speak talk command microphone mic agent",
         run: () => {
           close();
           setTimeout(voice.open, 0);

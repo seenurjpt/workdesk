@@ -25,6 +25,7 @@ import { useThemeChoice } from "@/components/shared/theme-toggle";
 import { InstallApp } from "@/components/shared/install-app";
 import { StatusManager } from "@/components/statuses/status-manager";
 import { VoiceSettings } from "@/components/voice/voice-settings";
+import { ASSISTANT_NAME } from "@/lib/voice-commands";
 import { useReminders } from "@/components/reminders/reminder-provider";
 import type { ReminderPrefs } from "@/lib/reminders";
 import { TONES, playTone, type Tone } from "@/lib/sound";
@@ -367,8 +368,8 @@ export function SettingsForm({ user, timezones }: { user: UserSettingsDTO; timez
         <SettingsCard
           id="voice"
           icon={AudioLines}
-          title="Voice assistant"
-          description="How the assistant sounds when it answers (press M to talk to it)."
+          title={`${ASSISTANT_NAME}, your voice assistant`}
+          description={`How ${ASSISTANT_NAME} sounds when answering. Press M to talk to ${ASSISTANT_NAME}.`}
         >
           <VoiceSettings firstName={user.name.trim().split(/\s+/)[0]} />
         </SettingsCard>

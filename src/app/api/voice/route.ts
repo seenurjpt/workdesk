@@ -63,6 +63,7 @@ async function loadContext(userId: string): Promise<VoiceContext> {
       tags: tags.map((t) => t.tag),
     },
     day,
+    settings: settings ?? undefined,
   };
 }
 
@@ -106,7 +107,10 @@ export async function POST(request: Request) {
   const file = form.get("audio");
   const text = typeof form.get("text") === "string" ? String(form.get("text")).trim() : "";
 
-  if (file instanceof Blob && (file.size === 0 || file.size > MAX_AUDIO_BYTES || file.type !== "audio/wav")) {
+  if (
+    file instanceof Blob &&
+    (file.size === 0 || file.size > MAX_AUDIO_BYTES || file.type !== "audio/wav")
+  ) {
     return Response.json({ ok: false, error: "Invalid recording" }, { status: 400 });
   }
   const hasAudio = file instanceof Blob;

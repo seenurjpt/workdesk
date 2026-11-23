@@ -7,6 +7,7 @@
 
 import { z } from "zod";
 import { PAGES, type CommandVocabulary, type VoiceCommand } from "@/lib/voice-commands";
+import { AI_SETTINGS, settingFromAi } from "@/lib/voice-settings";
 
 export const AI_ACTIONS = [
   "navigate",
@@ -17,6 +18,7 @@ export const AI_ACTIONS = [
   "complete_task",
   "theme",
   "stop_timer",
+  "update_setting",
   "help",
   "cancel",
   "reply",
@@ -47,7 +49,9 @@ export const aiResultSchema = z.object({
   task_text: z.string().max(500).optional(),
   title: z.string().max(200).optional(),
   query: z.string().max(200).optional(),
-  theme: z.enum(["light", "dark", "system"]).optional(),
+  theme: z.enum(["light", "dark", "system", "toggle"]).optional(),
+  setting: z.string().max(40).optional(),
+  value: z.string().max(80).optional(),
   // Generous here so a wordy answer is shortened by `cleanReply` instead of failing the request.
   reply: z.string().max(4000).optional(),
 });
@@ -74,7 +78,16 @@ export const AI_RESPONSE_JSON_SCHEMA = {
       type: "string",
       description: "search / complete_task only: the words to look for.",
     },
-    theme: { type: "string", enum: ["light", "dark", "system"] },
+    theme: { type: "string", enum: ["light", "dark", "system", "toggle"] },
+    setting: {
+      type: "string",
+      enum: [...AI_SETTINGS],
+      description: "update_setting only: which setting to change (see Settings).",
+    },
+    value: {
+      type: "string",
+      description: "update_setting only: the new value, in the format given under Settings.",
+    },
     reply: {
       type: "string",
       description: "reply only: a short, friendly spoken answer (one or two sentences).",
@@ -166,6 +179,11 @@ export function toVoiceCommand(result: AiResult, vocab: CommandVocabulary): Voic
       return result.theme ? { type: "theme", value: result.theme } : unknown;
     case "stop_timer":
       return { type: "stopTimer" };
+    case "update_setting": {
+      // Every value is checked here (valid time, real timezone, known tone …) before it is saved.
+      const change = settingFromAi(result.setting, result.value);
+      return change ? { type: "setting", change } : unknown;
+    }
     case "help":
       return { type: "help" };
     case "cancel":

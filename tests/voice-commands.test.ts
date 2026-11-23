@@ -146,3 +146,28 @@ describe("small talk replies", () => {
     expect(smallTalkReply(["date"], at("2026-11-21T03:30:00Z"))).toBe("It's Saturday 21 November.");
   });
 });
+
+describe("addressing Zeno by name", () => {
+  it.each([
+    ["Zeno", ["greeting"]],
+    ["Hey Zeno", ["greeting"]],
+    ["Good morning, Zeno!", ["morning"]],
+    ["Thanks Zeno", ["thanks"]],
+    ["Xeno, how are you?", ["howAreYou"]],
+  ])("%s", (said, topics) => {
+    expect(cmd(said)).toEqual({ type: "smallTalk", topics });
+  });
+
+  it("drops the name before a command", () => {
+    expect(cmd("Hey Zeno, open notes")).toMatchObject({ type: "navigate", path: "/notes" });
+    expect(cmd("Zeno add a task call Priya tomorrow")).toEqual({
+      type: "addTask",
+      text: "call Priya tomorrow",
+    });
+    expect(cmd("open the board, Zeno")).toMatchObject({ type: "navigate", path: "/board" });
+  });
+
+  it("introduces itself", () => {
+    expect(smallTalkReply(["whoAreYou"], { timezone: "Asia/Kolkata" })).toMatch(/^I'm Zeno,/);
+  });
+});

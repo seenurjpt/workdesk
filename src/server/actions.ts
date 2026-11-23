@@ -48,7 +48,7 @@ import {
   unlinkTaskNote,
   updateNote,
 } from "./notes";
-import { createProject, reorderProjects, updateProject } from "./projects";
+import { createProject, deleteProject, reorderProjects, updateProject } from "./projects";
 import {
   createTask,
   moveTask,
@@ -411,6 +411,22 @@ export async function updateProjectAction(
     if (!project) throw new Error("Project not found");
     return project;
   });
+}
+
+export async function deleteProjectAction(
+  id: string,
+): Promise<ActionResult<{ name: string; trashedTasks: number }>> {
+  return run(
+    async (userId) => {
+      const res = await deleteProject(userId, objectId.parse(id));
+      if (!res) throw new Error("Project not found");
+      return res;
+    },
+    {
+      log: (r) =>
+        `Deleted project ${quoted(r.name)}${r.trashedTasks ? ` (${r.trashedTasks} task${r.trashedTasks === 1 ? "" : "s"} moved to Trash)` : ""}`,
+    },
+  );
 }
 
 export async function reorderProjectsAction(ids: string[]): Promise<ActionResult<null>> {

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { ElasticSlider } from "@/components/ui/elastic-slider";
+import { ASSISTANT_NAME } from "@/lib/voice-commands";
 import {
   RATE_MAX,
   RATE_MIN,
@@ -47,9 +48,7 @@ export function VoiceSettings({ firstName }: { firstName?: string }) {
   const english = voices.filter(isEnglish);
   const saved = prefs.voice ? voices.find((v) => v.voiceURI === prefs.voice) : undefined;
   // Replies are in English, so English voices by default; the saved one always stays listed.
-  const listed = (showAll || english.length === 0 ? voices : english).filter(
-    (v) => v !== saved,
-  );
+  const listed = (showAll || english.length === 0 ? voices : english).filter((v) => v !== saved);
   const options = saved ? [saved, ...listed] : listed;
   const auto = voices.length ? resolveVoice({ ...prefs, voice: "" }) : undefined;
   const missing = Boolean(prefs.voice) && voices.length > 0 && !saved;
@@ -61,7 +60,7 @@ export function VoiceSettings({ firstName }: { firstName?: string }) {
       return;
     }
     speak(
-      `Hi${firstName ? ` ${firstName}` : ""}! This is how I'll sound when I answer you. You have two tasks due today.`,
+      `Hi${firstName ? ` ${firstName}` : ""}! I'm ${ASSISTANT_NAME}. This is how I'll sound when I answer you. You have two tasks due today.`,
       { force: true, onSpeaking: setPreviewing },
     );
   };
@@ -91,10 +90,13 @@ export function VoiceSettings({ firstName }: { firstName?: string }) {
               setPrefs({ voice: value === AUTO ? "" : value });
               // Let them hear it straight away.
               setTimeout(() => {
-                speak(`Hi${firstName ? ` ${firstName}` : ""}! This is my voice.`, {
-                  force: true,
-                  onSpeaking: setPreviewing,
-                });
+                speak(
+                  `Hi${firstName ? ` ${firstName}` : ""}! I'm ${ASSISTANT_NAME}, and this is my voice.`,
+                  {
+                    force: true,
+                    onSpeaking: setPreviewing,
+                  },
+                );
               }, 0);
             }}
           >
@@ -155,8 +157,8 @@ export function VoiceSettings({ firstName }: { firstName?: string }) {
 
       <p className="text-caption text-muted-strong">
         Saved on this device. Voices come from your browser and operating system, so the list is
-        different on each one. &ldquo;Online&rdquo; voices often sound the most natural (Chrome&apos;s
-        Google voices, Edge&apos;s Natural voices).
+        different on each one. &ldquo;Online&rdquo; voices often sound the most natural
+        (Chrome&apos;s Google voices, Edge&apos;s Natural voices).
       </p>
     </div>
   );

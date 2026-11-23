@@ -1,3 +1,5 @@
+import { ASSISTANT_NAME } from "@/lib/voice-commands";
+
 export interface ShortcutGroup {
   group: string;
   items: { keys: string[]; label: string }[];
@@ -9,7 +11,7 @@ export const SHORTCUTS: ShortcutGroup[] = [
     items: [
       { keys: ["Q"], label: "Quick add a task" },
       { keys: ["V"], label: "Add a task by voice (Chrome, Edge, Safari)" },
-      { keys: ["M"], label: "Voice assistant: open pages, add tasks, search" },
+      { keys: ["M"], label: `Talk to ${ASSISTANT_NAME}, the voice assistant` },
       { keys: ["N"], label: "New note" },
     ],
   },

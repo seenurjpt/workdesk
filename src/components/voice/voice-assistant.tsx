@@ -16,6 +16,15 @@ import { toast } from "sonner";
 import { useApp } from "@/components/shared/user-context";
 import { useGlobalSearch } from "@/components/shared/global-search";
 import { useThemeChoice } from "@/components/shared/theme-toggle";
+import { useTheme } from "@/components/shared/theme-provider";
+import {
+  describeSetting,
+  isDeviceSetting,
+  nextSpeed,
+  nextVolume,
+  settingsPatch,
+  type SettingChange,
+} from "@/lib/voice-settings";
 import { useFocus } from "@/components/focus/focus-provider";
 import { useOffline } from "@/components/shared/offline-provider";
 import { hasSpeechRecognition, speechEngine, useSpeechInput } from "@/hooks/use-speech-input";
@@ -29,6 +38,7 @@ import { parseQuickAdd } from "@/lib/quick-add-parser";
 import { isTypingTarget } from "@/lib/typing-target";
 import { cn } from "@/lib/utils";
 import {
+  ASSISTANT_NAME,
   isGoodbye,
   parseVoiceCommand,
   smallTalkReply,
@@ -39,7 +49,12 @@ import { pickBestTranscript, spokenToQuickAdd } from "@/lib/voice-input";
 import { SpeechNotice } from "@/components/voice/speech-notice";
 import { VoiceOrb, type OrbState } from "@/components/voice/voice-visuals";
 import { useMicLevel } from "@/hooks/use-mic-level";
-import { createMeetingNoteAction, createNoteAction, quickAddAction } from "@/server/actions";
+import {
+  createMeetingNoteAction,
+  createNoteAction,
+  quickAddAction,
+  updateSettingsAction,
+} from "@/server/actions";
 import { globalSearchAction } from "@/server/queries";
 
 /* ---------- open / close ---------- */
@@ -139,10 +154,11 @@ function VoicePanel({ closing, onClose }: { closing: boolean; onClose: () => voi
   const { user, projects, tags } = useApp();
   const globalSearch = useGlobalSearch();
   const { choose: chooseTheme } = useThemeChoice();
+  const { resolvedTheme } = useTheme();
   const { timer, stop: stopTimer } = useFocus();
   const { toggleDone } = useTaskMutations();
   const offline = useOffline();
-  const [{ muted }, setVoicePrefs] = useVoicePrefs();
+  const [{ muted, rate }, setVoicePrefs] = useVoicePrefs();
 
   const [phase, setPhase] = useState<Phase>("listening");
   const [heard, setHeard] = useState("");
@@ -205,6 +221,36 @@ function VoicePanel({ closing, onClose }: { closing: boolean; onClose: () => voi
     );
   }
 
+  async function changeSetting(change: SettingChange) {
+    // Voice output lives on this device: apply it straight away, online or not.
+    if (isDeviceSetting(change)) {
+      if (change.key === "spokenReplies") {
+        if (!change.value) stopSpeaking();
+        setVoicePrefs({ muted: !change.value });
+        return finish("done", { text: describeSetting(change) }, true);
+      }
+      const next = nextSpeed(rate, change.value);
+      setVoicePrefs({ rate: next });
+      return finish("done", { text: describeSetting(change, next) }, true);
+    }
+    if (!offline.online) {
+      return finish(
+        "confused",
+        { text: "Settings can only be changed while you're online." },
+        false,
+      );
+    }
+    const patch = settingsPatch(change, user);
+    const res = await updateSettingsAction(patch);
+    if (!res.ok) return finish("confused", { text: res.error }, false);
+    router.refresh(); // the layout re-reads the account, so reminders etc. pick it up
+    const volume =
+      change.key === "reminderVolume"
+        ? nextVolume(user.reminderPrefs.sound.volume, change.value)
+        : undefined;
+    finish("done", { text: describeSetting(change, volume) }, true);
+  }
+
   async function complete(query: string) {
     const res = await globalSearchAction(query);
     if (!res.ok) return finish("confused", { text: res.error }, false);
@@ -251,18 +297,21 @@ function VoicePanel({ closing, onClose }: { closing: boolean; onClose: () => voi
         return;
       case "complete":
         return complete(cmd.query);
-      case "theme":
-        chooseTheme(cmd.value);
+      case "theme": {
+        // "toggle" flips what is on screen now (so it also works when following the system).
+        const value =
+          cmd.value === "toggle" ? (resolvedTheme === "dark" ? "light" : "dark") : cmd.value;
+        chooseTheme(value);
         return finish(
           "done",
           {
-            text:
-              cmd.value === "system"
-                ? "Following your system theme"
-                : `Switched to ${cmd.value} mode`,
+            text: value === "system" ? "Following your system theme" : `Switched to ${value} mode`,
           },
           true,
         );
+      }
+      case "setting":
+        return changeSetting(cmd.change);
       case "stopTimer":
         if (!timer) return finish("done", { text: "No timer is running" }, true);
         await stopTimer();
@@ -289,7 +338,7 @@ function VoicePanel({ closing, onClose }: { closing: boolean; onClose: () => voi
         return finish(
           "confused",
           {
-            text: "I can only help with WorkDesk: your tasks, notes and day. Try one of these:",
+            text: `I'm ${ASSISTANT_NAME}, and I can only help with WorkDesk: your tasks, notes and day. Try one of these:`,
             say: "Sorry, I can only help with WorkDesk, like your tasks, notes and schedule.",
           },
           false,
@@ -423,7 +472,7 @@ function VoicePanel({ closing, onClose }: { closing: boolean; onClose: () => voi
     };
   }, [onClose]);
 
-  // Clicking or tapping anywhere outside the panel closes it. The top-bar button toggles the
+  // Clicking or tapping anywhere outside the panel closes it. The floating voice button toggles the
   // panel itself, so it is left alone (otherwise it would close here and reopen on click).
   useEffect(() => {
     function onPointerDown(e: PointerEvent) {
@@ -515,7 +564,7 @@ function VoicePanel({ closing, onClose }: { closing: boolean; onClose: () => voi
     // chip, rotating hints, example cards and footer links) were replaced by this minimal one.
     <div
       role="dialog"
-      aria-label="Voice assistant"
+      aria-label={`${ASSISTANT_NAME}, voice assistant`}
       data-state={glowState}
       data-closing={closing ? "" : undefined}
       ref={glowRef}
@@ -543,7 +592,7 @@ function VoicePanel({ closing, onClose }: { closing: boolean; onClose: () => voi
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close voice assistant (Esc)"
+            aria-label={`Close ${ASSISTANT_NAME} (Esc)`}
             className={iconButton}
           >
             <X className="size-3.5" aria-hidden />
@@ -555,7 +604,7 @@ function VoicePanel({ closing, onClose }: { closing: boolean; onClose: () => voi
           onClick={() => (listening ? speech.stop() : listen())}
           disabled={!orbEnabled}
           aria-label={listening ? "Finish speaking" : "Speak"}
-          className="focus-visible:outline-ring mx-auto grid size-16 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 disabled:cursor-default"
+          className="focus-visible:outline-ring mx-auto grid size-16 cursor-pointer place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 disabled:cursor-default"
         >
           <VoiceOrb size={64} getLevel={getLevel} state={glowState} />
         </button>
@@ -569,7 +618,12 @@ function VoicePanel({ closing, onClose }: { closing: boolean; onClose: () => voi
           )}
           aria-live="polite"
         >
-          {line || (listening ? (speech.engine === "native" ? "Say a command…" : "Speak now…") : "")}
+          {line ||
+            (listening
+              ? speech.engine === "native"
+                ? `Ask ${ASSISTANT_NAME}…`
+                : "Speak now…"
+              : "")}
         </p>
         <p className="text-caption text-muted-strong mt-1 min-h-4">{caption}</p>
 

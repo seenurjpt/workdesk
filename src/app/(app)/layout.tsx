@@ -6,6 +6,7 @@ import { OfflineProvider } from "@/components/shared/offline-provider";
 import { ShortcutProvider } from "@/components/shared/keyboard-shortcuts";
 import { QuickAddProvider } from "@/components/tasks/quick-add";
 import { VoiceAssistantHost, VoiceAssistantProvider } from "@/components/voice/voice-assistant";
+import { VoiceFab } from "@/components/voice/voice-fab";
 import { TaskEditorHost, TaskEditorProvider } from "@/components/tasks/task-editor-context";
 import { Suspense } from "react";
 import { OfflineCacheRecorder } from "@/components/shared/offline-cache-recorder";
@@ -56,6 +57,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
                       <AppShell>{children}</AppShell>
                       <TaskEditorHost />
                       <GlobalSearchHost />
+                      <VoiceFab />
                       <VoiceAssistantHost />
                       <FocusMode />
                     </ShortcutProvider>
