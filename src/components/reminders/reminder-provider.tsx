@@ -21,7 +21,14 @@ import { useEvent } from "@/hooks/use-event";
 import { useLocalStorageString } from "@/hooks/use-local-storage";
 import { dayKey } from "@/lib/dates";
 import { formatDue } from "@/lib/format";
-import { inQuietHours, partitionDue } from "@/lib/reminders";
+import type { PushPayload } from "@/lib/push";
+import {
+  groupingFor,
+  inQuietHours,
+  partitionDue,
+  reminderBody,
+  summaryText,
+} from "@/lib/reminders";
 import { playTone, unlockAudio } from "@/lib/sound";
 import { claimRemindersAction, reminderActionAction } from "@/server/actions";
 import { getTaskAction } from "@/server/queries";
@@ -53,8 +60,6 @@ export function useReminders(): ReminderContextValue {
 const TICK_MS = 30_000;
 const STALE_SYNC_MS = 10 * 60_000;
 const MAX_TIMEOUT = 2 ** 31 - 1;
-const LATE_MS = 2 * 60_000;
-const MAX_INDIVIDUAL = 3;
 const CHANNEL = "workdesk-reminders";
 
 function subscribePermission(cb: () => void) {
@@ -113,11 +118,7 @@ export function ReminderProvider({
 
   // ---- presenting ----
 
-  const bodyFor = useEvent((item: ReminderItem) => {
-    if (!item.dueAt) return "Reminder";
-    const due = formatDue(item.dueAt, item.allDay, user.timezone).label;
-    return item.projectName ? `Due ${due} · ${item.projectName}` : `Due ${due}`;
-  });
+  const bodyFor = useEvent((item: ReminderItem) => reminderBody(item, user.timezone));
 
   const showNative = useEvent(
     async (title: string, options: NotificationOptions): Promise<boolean> => {
@@ -198,13 +199,16 @@ export function ReminderProvider({
   const present = useEvent(async (won: ReminderItem[], now: Date) => {
     const focused = document.visibilityState === "visible" && document.hasFocus();
     const played = await playSound();
-    const allLate = won.every((i) => now.getTime() - new Date(i.at).getTime() > LATE_MS);
-    const grouped = won.length > MAX_INDIVIDUAL || (won.length > 1 && allLate);
+    const { grouped, allLate } = groupingFor(
+      won.map((i) => i.at),
+      now,
+    );
 
     if (grouped) {
-      const title = allLate ? `You missed ${won.length} reminders` : `${won.length} reminders due`;
-      const shown = won.slice(0, 3).map((i) => i.title);
-      const body = shown.join(", ") + (won.length > 3 ? ` and ${won.length - 3} more` : "");
+      const { title, body } = summaryText(
+        won.map((i) => i.title),
+        allLate,
+      );
       const native =
         !focused &&
         (await showNative(title, {
@@ -354,14 +358,49 @@ export function ReminderProvider({
     };
   }, []);
 
-  const onWorkerMessage = useEvent((e: MessageEvent<{ type?: string; taskId?: string }>) => {
-    if (e.data?.type === "reminders-changed") {
-      invalidateTaskQueries(qc);
-      router.refresh();
-    } else if (e.data?.type === "open-task" && e.data.taskId) {
-      void openTask(e.data.taskId);
+  /** A server push arrived while this window was focused: the worker hands it to us instead. */
+  const onPushedReminder = useEvent(async (payload: PushPayload) => {
+    const now = new Date();
+    if (payload.kind === "single") {
+      const item: ReminderItem = {
+        id: payload.id,
+        taskId: payload.taskId,
+        reminderId: payload.reminderId,
+        title: payload.title,
+        at: payload.at,
+        sentAt: now.toISOString(),
+        dueAt: payload.dueAt,
+        allDay: payload.allDay,
+        projectName: payload.projectName,
+      };
+      attempted.current.add(key(item));
+      setPending((p) => p.filter((i) => i.id !== item.id));
+      setRecent((r) => [item, ...r.filter((x) => x.id !== item.id)]);
+      await playSound();
+      inApp(item.title, payload.body, item, false);
+      return;
+    }
+    if (payload.kind === "summary") {
+      const ids = new Set(payload.ids);
+      setPending((p) => p.filter((i) => !ids.has(i.id)));
+      await playSound();
+      inApp(payload.title, payload.body, undefined, false);
+      router.refresh(); // fetches the bell's history with the newly sent ones
     }
   });
+
+  const onWorkerMessage = useEvent(
+    (e: MessageEvent<{ type?: string; taskId?: string; payload?: PushPayload }>) => {
+      if (e.data?.type === "reminder-fired" && e.data.payload) {
+        void onPushedReminder(e.data.payload);
+      } else if (e.data?.type === "reminders-changed") {
+        invalidateTaskQueries(qc);
+        router.refresh();
+      } else if (e.data?.type === "open-task" && e.data.taskId) {
+        void openTask(e.data.taskId);
+      }
+    },
+  );
 
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;

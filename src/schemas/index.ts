@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { MAX_OFFSET_MIN, MAX_REMINDERS_PER_TASK } from "@/lib/reminders";
+import { isAllowedPushEndpoint } from "@/lib/push";
 import { validateRrule } from "@/lib/recurrence";
 import { parseHttpUrl } from "@/lib/url-links";
 
@@ -112,6 +113,23 @@ export const reminderActionSchema = z.object({
   reminderId: objectId,
   action: z.enum(["snooze10", "snooze60", "tomorrow", "done", "dismiss"]),
 });
+
+const pushEndpoint = z.string().max(2000).refine(isAllowedPushEndpoint, "Unsupported push service");
+
+/** The browser's PushSubscription.toJSON(). */
+export const pushSubscribeSchema = z.object({
+  endpoint: pushEndpoint,
+  expirationTime: z.number().nullable().optional(),
+  keys: z.object({
+    p256dh: z.string().min(1).max(200),
+    auth: z.string().min(1).max(100),
+  }),
+  /** Sent by the service worker when the browser replaced the subscription. */
+  oldEndpoint: z.string().max(2000).optional(),
+});
+export type PushSubscribeInput = z.infer<typeof pushSubscribeSchema>;
+
+export const pushUnsubscribeSchema = z.object({ endpoint: z.string().max(2000) });
 
 export const claimRemindersSchema = z
   .array(z.object({ taskId: objectId, reminderId: objectId }))

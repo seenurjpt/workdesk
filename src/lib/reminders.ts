@@ -1,5 +1,6 @@
 import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
 import { dayKey, dayRange } from "@/lib/dates";
+import { formatDue } from "@/lib/format";
 import { DEFAULT_SOUND_PREFS, type SoundPrefs } from "@/lib/sound";
 
 export interface QuietHours {
@@ -31,6 +32,39 @@ export const REMINDER_PRESETS = [
 ] as const;
 
 export const MAX_REMINDERS_PER_TASK = 5;
+
+/** A reminder fired more than this long after its time counts as late ("You missed …"). */
+export const LATE_MS = 2 * 60_000;
+/** More reminders than this at once are announced as one summary. */
+export const MAX_INDIVIDUAL = 3;
+
+/**
+ * How a batch of reminders firing together is announced. Shared by the in-app scheduler and the
+ * server's push sender so both group the same way.
+ */
+export function groupingFor(ats: string[], now: Date): { grouped: boolean; allLate: boolean } {
+  const allLate = ats.every((at) => now.getTime() - new Date(at).getTime() > LATE_MS);
+  return { grouped: ats.length > MAX_INDIVIDUAL || (ats.length > 1 && allLate), allLate };
+}
+
+/** Title and body of the grouped notification. */
+export function summaryText(titles: string[], allLate: boolean): { title: string; body: string } {
+  const n = titles.length;
+  const title = allLate ? `You missed ${n} reminders` : `${n} reminders due`;
+  const body = titles.slice(0, 3).join(", ") + (n > 3 ? ` and ${n - 3} more` : "");
+  return { title, body };
+}
+
+/** The line under a reminder's title: "Due today 3:00 PM · Client A". */
+export function reminderBody(
+  item: { dueAt: string | null; allDay: boolean; projectName: string | null },
+  timezone: string,
+  now = new Date(),
+): string {
+  if (!item.dueAt) return "Reminder";
+  const due = formatDue(item.dueAt, item.allDay, timezone, now).label;
+  return item.projectName ? `Due ${due} · ${item.projectName}` : `Due ${due}`;
+}
 export const MAX_OFFSET_MIN = 7 * 24 * 60;
 
 /** The moment offsets count from. All-day tasks use the start of the user's work hours. */

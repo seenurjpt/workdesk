@@ -74,6 +74,8 @@ taskSchema.index({ userId: 1, tags: 1 });
 taskSchema.index({ userId: 1, "waitingOn.followUpAt": 1 });
 taskSchema.index({ userId: 1, deletedAt: 1 });
 taskSchema.index({ userId: 1, "reminders.at": 1 });
+// The push scheduler asks "what is due now" across all users, so this one has no userId prefix.
+taskSchema.index({ "reminders.at": 1, "reminders.sentAt": 1 });
 taskSchema.index({ title: "text" });
 
 export type TaskDoc = InferSchemaType<typeof taskSchema> & { _id: mongoose.Types.ObjectId };

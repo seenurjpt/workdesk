@@ -174,7 +174,7 @@ export const FEATURE_SECTIONS: FeatureSection[] = [
       },
       {
         title: "Notifications you can act on",
-        body: "Browser notifications with Done and Snooze buttons, an in-app card when WorkDesk is in front, and a bell that keeps a history. Snooze for 10 minutes, 1 hour or until tomorrow.",
+        body: "Phone and desktop notifications with Done and Snooze buttons, even when WorkDesk is closed, an in-app card when WorkDesk is in front, and a bell that keeps a history. Snooze for 10 minutes, 1 hour or until tomorrow.",
       },
       {
         title: "Calm settings",
@@ -272,8 +272,8 @@ export const FEATURE_SECTIONS: FeatureSection[] = [
 /** The honest list: what WorkDesk does not do, or only does within limits. */
 export const LIMITS: FeatureItem[] = [
   {
-    title: "Reminders need WorkDesk open",
-    body: "Reminders are browser notifications. They fire while WorkDesk is open in a browser tab or an installed app window. There is no email or push service. Anything that came due while it was closed is shown as one summary the next time you open it.",
+    title: "Push reminders need setting up",
+    body: "Reminders reach a closed WorkDesk only on devices where you turned on phone and desktop notifications, and only when the host has set up push. They can arrive up to about a minute late. iPhone needs WorkDesk added to the Home Screen first. There are no email or SMS reminders. Anything that could not be delivered is shown as one summary the next time you open WorkDesk.",
   },
   {
     title: "Offline has limits",

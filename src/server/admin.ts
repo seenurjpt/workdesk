@@ -7,6 +7,7 @@ import { Note } from "@/models/Note";
 import { ActivityLog } from "@/models/ActivityLog";
 import { NoteVersion } from "@/models/NoteVersion";
 import { Project } from "@/models/Project";
+import { PushSubscription } from "@/models/PushSubscription";
 import { Task } from "@/models/Task";
 import { Template } from "@/models/Template";
 import { User } from "@/models/User";
@@ -406,6 +407,7 @@ export async function deleteUser(
     Project.deleteMany({ userId }),
     Template.deleteMany({ userId }),
     ActivityLog.deleteMany({ userId }),
+    PushSubscription.deleteMany({ userId }),
   ]).then(([a, b]) => [a.deletedCount, b.deletedCount]);
   await User.deleteOne({ _id: userId });
   await audit(

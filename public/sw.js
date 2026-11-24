@@ -1,12 +1,12 @@
 /* WorkDesk service worker.
- *  1. Reminder notification buttons (Snooze / Done) call the app's API.
+ *  1. Reminders: pushes from the server, and the Snooze / Done buttons that call the app's API.
  *  2. Installable app: caches static files and recently viewed pages so they can be read offline.
  * Keep this file dependency-free: it is served as-is.
  *
  * In development (`?mode=dev`) it never caches, so hot reload keeps working. */
 
 const DEV = new URL(self.location.href).searchParams.get("mode") === "dev";
-const VERSION = "v1";
+const VERSION = "v2";
 const STATIC = `workdesk-static-${VERSION}`;
 const PAGES = `workdesk-pages-${VERSION}`;
 const MAX_PAGES = 40;
@@ -176,6 +176,87 @@ async function runAction({ taskId, reminderId, action }) {
     });
   }
 }
+
+// ---- push: reminders sent by the server while WorkDesk is closed ----
+
+const REMINDER_ACTIONS = [
+  { action: "done", title: "Done" },
+  { action: "snooze10", title: "Snooze 10 min" },
+  { action: "snooze60", title: "Snooze 1 hr" },
+  { action: "tomorrow", title: "Tomorrow" },
+];
+
+async function focusedWindow() {
+  const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  return windows.find(
+    (c) =>
+      c.focused &&
+      c.visibilityState === "visible" &&
+      new URL(c.url).origin === self.location.origin,
+  );
+}
+
+async function handlePush(data) {
+  // Someone is looking at WorkDesk: the page shows its own in-app card instead of a banner.
+  // (The test notification always shows a banner: that is what it tests.)
+  if (data.kind !== "test") {
+    const win = await focusedWindow();
+    if (win) {
+      win.postMessage({ type: "reminder-fired", payload: data });
+      return;
+    }
+  }
+  const max = (self.Notification && self.Notification.maxActions) || 2;
+  await self.registration.showNotification(data.title || "WorkDesk", {
+    body: data.body || "",
+    tag: data.tag || "workdesk",
+    renotify: true,
+    icon: "/icons/icon-192.png",
+    badge: "/icons/badge-72.png",
+    vibrate: [200, 100, 200],
+    timestamp: data.at ? Date.parse(data.at) : Date.now(),
+    actions: data.kind === "single" ? REMINDER_ACTIONS.slice(0, max) : [],
+    data:
+      data.kind === "single"
+        ? { kind: "single", taskId: data.taskId, reminderId: data.reminderId }
+        : { kind: data.kind || "summary" },
+  });
+  if (data.kind !== "test") await tellClients({ type: "reminders-changed" });
+}
+
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { kind: "summary", title: "WorkDesk", body: event.data ? event.data.text() : "" };
+  }
+  event.waitUntil(handlePush(data));
+});
+
+// The browser can rotate a subscription; tell the server about the new one.
+self.addEventListener("pushsubscriptionchange", (event) => {
+  event.waitUntil(
+    (async () => {
+      const old = event.oldSubscription;
+      let sub = event.newSubscription;
+      const key = old && old.options && old.options.applicationServerKey;
+      if (!sub && key) {
+        sub = await self.registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: key,
+        });
+      }
+      if (!sub) return;
+      await fetch("/api/push/subscribe", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...sub.toJSON(), oldEndpoint: old ? old.endpoint : undefined }),
+      }).catch(() => {});
+    })(),
+  );
+});
 
 self.addEventListener("notificationclick", (event) => {
   const data = event.notification.data || {};

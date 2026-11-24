@@ -43,7 +43,7 @@ Most to-do apps and note apps live apart. In an office day they are the same thi
 
 - **Fast.** Type a sentence and it becomes a dated, tagged, prioritised task.
 - **Connected.** Mention a task with `@` or a note with `[[` and each side links back to the other.
-- **Quiet.** Reminders use your browser's own notifications. There is no email, no push server and no background job to run.
+- **Quiet.** Reminders arrive as normal phone and desktop notifications with Done and Snooze buttons, even when WorkDesk is closed (optional; it needs a one-minute scheduler). Without it they still fire while WorkDesk is open.
 - **Keyboard-first, mouse-friendly.** Every action has a shortcut and a button, and everything works on a phone.
 - **Yours.** Export everything as JSON, CSV or Markdown at any time. Deleted items stay in Trash for 30 days.
 
@@ -184,12 +184,15 @@ npm run dev                    # http://localhost:3000
 
 ### Environment variables
 
-| Variable                               | Required    | Notes                                                                                                                                                       |
-| -------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MONGODB_URI`                          | Yes         | Connection string **including a database name**, for example `mongodb+srv://user:pass@cluster.mongodb.net/workdesk` or `mongodb://127.0.0.1:27017/workdesk` |
-| `AUTH_SECRET`                          | Yes         | A long random string. Generate one with `npx auth secret` or `openssl rand -base64 32`                                                                      |
-| `NEXT_PUBLIC_APP_URL`                  | Recommended | The public address of the app (for share cards). Defaults to `http://localhost:3000`                                                                        |
-| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | No          | Google sign-in appears only when both are set                                                                                                               |
+| Variable                                            | Required    | Notes                                                                                                                                                       |
+| --------------------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MONGODB_URI`                                       | Yes         | Connection string **including a database name**, for example `mongodb+srv://user:pass@cluster.mongodb.net/workdesk` or `mongodb://127.0.0.1:27017/workdesk` |
+| `AUTH_SECRET`                                       | Yes         | A long random string. Generate one with `npx auth secret` or `openssl rand -base64 32`                                                                      |
+| `NEXT_PUBLIC_APP_URL`                               | Recommended | The public address of the app (for share cards). Defaults to `http://localhost:3000`                                                                        |
+| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`              | No          | Google sign-in appears only when both are set                                                                                                               |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | No          | Push reminders. Generate once with `npx web-push generate-vapid-keys`. The private key stays on the server                                                  |
+| `VAPID_SUBJECT`                                     | No          | The app's `https://` address, sent to the push services. Defaults to `NEXT_PUBLIC_APP_URL`                                                                  |
+| `CRON_SECRET`                                       | With push   | A long random string the scheduler sends as `Authorization: Bearer <secret>`                                                                                |
 
 With Atlas, add your IP address under **Network Access** so the app can connect.
 
@@ -302,7 +305,12 @@ Times are stored in UTC and shown in the user's timezone. Recurrence rules run o
 
 ### Reminders
 
-There is **no server-side scheduler, email or push service**, by design. A small scheduler runs in the open app: it keeps the next 48 hours of reminders in memory, checks the clock every 30 seconds (no network), and when one is due it makes a single call to claim it, so several tabs or devices never show the same reminder twice. If the tab is in front you get an in-app card, otherwise a browser notification. Missed reminders appear as one summary on the next visit.
+Reminders reach you two ways, and they never double up:
+
+- **In the open app.** A small scheduler keeps the next 48 hours of reminders in memory, checks the clock every 30 seconds (no network), and when one is due it makes a single call to claim it. If the tab is in front you get an in-app card, otherwise a browser notification.
+- **Push, when WorkDesk is closed** (optional). After you tap **Enable on this device** in Settings, the browser subscribes to its push service. An external scheduler calls `/api/cron/reminders` every minute; it claims due reminders with the same atomic claim and pushes them to each of your devices. The service worker shows them with Done and Snooze buttons, or hands them to the app as an in-app card if WorkDesk is focused. Quiet hours hold pushes until they end.
+
+Whoever claims a reminder first announces it, so several tabs, devices and the server never show the same one twice. Anything that could not be delivered appears as one summary on the next visit. Task titles pass through the browser's push service (for Chrome, Google), encrypted so only the device can read them.
 
 ### Offline
 
@@ -319,9 +327,17 @@ WorkDesk deploys to **Vercel with MongoDB Atlas**:
 1. Create an Atlas cluster and a database user.
 2. Import the repository into Vercel and set `MONGODB_URI`, `AUTH_SECRET` and `NEXT_PUBLIC_APP_URL` (plus the Google variables if you use them).
 3. In Atlas **Network Access**, allow Vercel's egress (or `0.0.0.0/0` with a strong database password).
-4. Deploy. No cron job or scheduler is needed, because reminders run in the browser.
+4. Deploy. Without the push variables, reminders run in the browser only and no scheduler is needed.
 
 Any Node host that can run `npm run build && npm start` works too.
+
+### Push reminders (optional)
+
+1. Run `npx web-push generate-vapid-keys` once and set `NEXT_PUBLIC_VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY` on the host. Set `VAPID_SUBJECT` to the app's `https://` address and `CRON_SECRET` to a long random string (`openssl rand -hex 32`). Redeploy, because the public key is built into the page.
+2. Create a free job at [cron-job.org](https://cron-job.org): URL `https://<your-app>/api/cron/reminders`, every minute, with the request header `Authorization: Bearer <CRON_SECRET>`. A good run answers `{"ok":true,...}` with counts only. (On Vercel Pro you can use Vercel Cron instead; Hobby cron runs only once a day.)
+3. On the phone, open the app from its public `https://` address (not `localhost`), install it, sign in, and tap **Settings → Phone and desktop notifications → Enable on this device**. Use **Send test notification** with the app closed.
+
+On Android, set the site's notifications to _Pop on screen_ and turn off battery restriction for Chrome. On iPhone (iOS 16.4+), add WorkDesk to the Home Screen and enable it from there. Removing the scheduler job stops all pushes; in-app reminders are unaffected.
 
 ## Project status and roadmap
 

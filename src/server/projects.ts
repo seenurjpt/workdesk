@@ -79,10 +79,7 @@ export async function deleteProject(
   if (running && liveIds.has(running)) await stopTimer(userId, now);
 
   const [trashed] = await Promise.all([
-    Task.updateMany(
-      { userId: uid, projectId: pid, deletedAt: null },
-      { $set: { deletedAt: now } },
-    ),
+    Task.updateMany({ userId: uid, projectId: pid, deletedAt: null }, { $set: { deletedAt: now } }),
     Note.updateMany({ userId: uid, projectId: pid }, { $unset: { projectId: 1 } }),
   ]);
   // Every task of the project is in Trash now; drop the link so a restore lands in the Inbox.

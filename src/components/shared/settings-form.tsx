@@ -12,6 +12,7 @@ import {
   ListChecks,
   LogOut,
   Palette,
+  Smartphone,
   User,
   Volume1,
   Volume2,
@@ -27,6 +28,7 @@ import { StatusManager } from "@/components/statuses/status-manager";
 import { VoiceSettings } from "@/components/voice/voice-settings";
 import { ASSISTANT_NAME } from "@/lib/voice-commands";
 import { useReminders } from "@/components/reminders/reminder-provider";
+import { PushSettings } from "@/components/reminders/push-settings";
 import type { ReminderPrefs } from "@/lib/reminders";
 import { TONES, playTone, type Tone } from "@/lib/sound";
 import type { UserSettingsDTO } from "@/lib/types";
@@ -318,9 +320,9 @@ export function SettingsForm({ user, timezones }: { user: UserSettingsDTO; timez
               "This browser does not support notifications. Reminders appear inside WorkDesk."}
           </p>
           <p className="text-caption text-muted-strong">
-            Reminders can only fire while WorkDesk is open in a browser tab or an installed app
-            window. Anything that came due while it was closed is shown as a summary the next time
-            you open it.
+            These fire while WorkDesk is open in a browser tab or an installed app window. To get
+            them when it is closed, turn on phone and desktop notifications. Anything that came due
+            while neither was possible is shown as a summary the next time you open WorkDesk.
           </p>
           <div className="flex flex-wrap gap-2">
             {permission === "default" && (
@@ -332,6 +334,15 @@ export function SettingsForm({ user, timezones }: { user: UserSettingsDTO; timez
               Send a test
             </Button>
           </div>
+        </SettingsCard>
+
+        <SettingsCard
+          id="push"
+          icon={Smartphone}
+          title="Phone and desktop notifications"
+          description="Reminders even when WorkDesk is closed, with Done and Snooze buttons."
+        >
+          <PushSettings />
         </SettingsCard>
 
         <SettingsCard

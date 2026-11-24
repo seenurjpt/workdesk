@@ -8,6 +8,43 @@ How entries are written: a short **summary**, then the **details** (what changed
 
 ---
 
+## Tue 24 Nov 2026
+
+### Summary (for an EOD update)
+
+- **Phone and desktop push reminders** (built from `PUSH-NOTIFICATIONS-PLAN.md`, phase 1): reminders
+  now arrive as system notifications with Done and Snooze buttons even when WorkDesk is closed.
+  Turned on per device in **Settings → Phone and desktop notifications**, with a device list,
+  Remove, and **Send test notification**. Needs VAPID keys, `CRON_SECRET` and a one-minute
+  scheduler (cron-job.org); without them nothing changes.
+- **Delete project**: a Delete button on the project page. The project is removed, its tasks move
+  to Trash (restored into the Inbox), notes are kept, a running timer on its tasks is stopped.
+
+### Details
+
+- Server: `src/server/push.ts` (subscriptions, sender, `dispatchDueReminders`), model
+  `PushSubscription`, routes `/api/push/subscribe|unsubscribe|test` and `/api/cron/reminders`,
+  shared route guard `src/server/route-guard.ts`, new cross-user index on `reminders.at`.
+- Dedupe: the server uses the same atomic `claimReminders` as the app. A focused window gets an
+  in-app card instead of a banner. Quiet hours and users with no device are left to the app.
+  If no device can be reached, the claim is released.
+- Security: push endpoints allow-listed to the real push services (SSRF); constant-time cron
+  secret check; same-origin, session and rate limit on the push routes.
+- Service worker: `push` and `pushsubscriptionchange` handlers, monochrome status-bar badge
+  (`public/icons/badge-72.png`), cache version bumped to v2.
+- Cleanup: subscriptions deleted on 404/410, on account deletion, on Remove, and dropped from the
+  device when nobody is signed in.
+- Shared grouping (`groupingFor`, `summaryText`, `reminderBody`) moved into `src/lib/reminders.ts`.
+- Tests: `tests/push.test.ts` (19 tests). Docs: README, DECISIONS ("Push notifications"),
+  features page text, `.env.example`.
+
+### Open items
+
+- Manual check on a real phone (plan section 6): needs the app on a public `https://` address.
+- `tests/phase4.test.ts` weekly review: `notesCreated` fails since the real date left the test's
+  fixed week (the note is created with the real clock). Unrelated to today's work.
+- Plan phases 2 and 3 (push morning summary, per-device preferences, exact-time delivery) not built.
+
 ## Fri 20 Nov 2026
 
 ### Summary (for an EOD update)

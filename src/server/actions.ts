@@ -72,6 +72,7 @@ import {
   instantiateTemplate,
 } from "./templates";
 import { advancePhase, startTimer, stopTimer } from "./timer";
+import { listDevices, removeDevice, type PushDeviceDTO } from "./push";
 import { emptyTrash, purgeItem } from "./trash";
 import { getUserSettings, registerUser, updateUserSettings } from "./users";
 import { addStatus, removeStatus, renameStatus, reorderStatuses } from "./statuses";
@@ -434,6 +435,27 @@ export async function reorderProjectsAction(ids: string[]): Promise<ActionResult
     await reorderProjects(userId, z.array(objectId).max(200).parse(ids));
     return null;
   });
+}
+
+// ---- push devices ----
+
+export async function listPushDevicesAction(
+  currentEndpoint?: string | null,
+): Promise<ActionResult<PushDeviceDTO[]>> {
+  return run(
+    async (userId) => listDevices(userId, z.string().max(2000).nullish().parse(currentEndpoint)),
+    { revalidate: false },
+  );
+}
+
+export async function removePushDeviceAction(id: string): Promise<ActionResult<null>> {
+  return run(
+    async (userId) => {
+      if (!(await removeDevice(userId, objectId.parse(id)))) throw new Error("Device not found");
+      return null;
+    },
+    { revalidate: false, log: () => "Removed a device from push notifications" },
+  );
 }
 
 // ---- settings ----

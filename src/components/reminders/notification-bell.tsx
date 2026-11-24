@@ -9,6 +9,8 @@ import { useApp } from "@/components/shared/user-context";
 import { formatDue } from "@/lib/format";
 import { formatInTimeZone } from "date-fns-tz";
 import type { ReminderAction, ReminderItem } from "@/server/reminders";
+import { toast } from "sonner";
+import { usePushSubscription } from "@/hooks/use-push-subscription";
 import { useReminders } from "./reminder-provider";
 
 function Row({ item }: { item: ReminderItem }) {
@@ -87,6 +89,7 @@ function Row({ item }: { item: ReminderItem }) {
 
 export function NotificationBell() {
   const { recent, unseen, permission, requestPermission, markSeen } = useReminders();
+  const push = usePushSubscription();
   const [open, setOpen] = useState(false);
 
   return (
@@ -145,6 +148,22 @@ export function NotificationBell() {
                 Enable notifications
               </Button>
             </div>
+          )}
+          {permission === "granted" && push.state === "off" && (
+            <p className="text-caption border-border text-muted-strong border-b px-4 py-3">
+              Get reminders even when WorkDesk is closed.{" "}
+              <button
+                type="button"
+                className="text-accent-text font-semibold hover:underline"
+                onClick={async () => {
+                  const res = await push.enable();
+                  if (res.ok) toast.success("Push turned on for this device");
+                  else toast.error(res.error ?? "Something went wrong");
+                }}
+              >
+                Turn on
+              </button>
+            </p>
           )}
           {permission === "denied" && (
             <p className="text-caption border-border text-muted-strong flex items-start gap-2 border-b px-4 py-3">
