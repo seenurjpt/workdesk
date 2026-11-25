@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Inter, Titillium_Web } from "next/font/google";
 import { Providers } from "@/components/shared/providers";
+import { AppSplash } from "@/components/shared/app-splash";
+import { SPLASH_INIT_SCRIPT } from "@/lib/app-splash";
 import { THEME_INIT_SCRIPT } from "@/lib/theme-init";
 import "./globals.css";
 
@@ -55,8 +57,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         {/* Sets the saved theme before first paint, so there is no flash. Rendered on the server only. */}
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        {/* Decides before first paint whether the installed app shows its launch animation. */}
+        <script dangerouslySetInnerHTML={{ __html: SPLASH_INIT_SCRIPT }} />
       </head>
       <body className="min-h-dvh">
+        <AppSplash />
         <Providers>{children}</Providers>
       </body>
     </html>
