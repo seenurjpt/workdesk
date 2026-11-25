@@ -28,7 +28,13 @@ vi.mock("web-push", () => {
 import { registerUser } from "@/server/users";
 import { deleteUser } from "@/server/admin";
 import { claimReminders } from "@/server/reminders";
-import { dispatchDueReminders, listDevices, saveSubscription, sendPushToUser } from "@/server/push";
+import {
+  dispatchDueReminders,
+  listDevices,
+  pushClaimedToOtherDevices,
+  saveSubscription,
+  sendPushToUser,
+} from "@/server/push";
 import { isAllowedPushEndpoint, deviceLabelFrom } from "@/lib/push";
 import { pushSubscribeSchema } from "@/schemas";
 import { Task } from "@/models/Task";
@@ -334,5 +340,42 @@ describe("account deletion", () => {
     await deleteUser(root, alice, "alice@example.com");
     expect(await PushSubscription.countDocuments({ userId: alice })).toBe(0);
     expect(await PushSubscription.countDocuments({ userId: bob })).toBe(1);
+  });
+});
+
+describe("open app on another device", () => {
+  it("pushes reminders the open app claimed to the person's other devices, not back to itself", async () => {
+    await device(alice, 1); // the PC with WorkDesk open
+    await device(alice, 2); // the phone
+    await device(bob, 3);
+    const ref = await task(alice, "Claimed by the PC tab", minutes(0));
+    const claimed = await claimReminders(alice, [ref], NOW);
+    const out = await pushClaimedToOtherDevices(alice, claimed, FCM(1), NOW);
+    expect(out.sent).toBe(1);
+    expect(sent.map((s) => s.endpoint)).toEqual([FCM(2)]);
+    expect(sent[0].payload).toMatchObject({ kind: "single", title: "Claimed by the PC tab" });
+    // and the scheduler does not send it again
+    await dispatchDueReminders(NOW);
+    expect(sent).toHaveLength(1);
+  });
+
+  it("does nothing when the claiming browser is the only device", async () => {
+    await device(alice, 1);
+    const ref = await task(alice, "Only device", minutes(0));
+    const claimed = await claimReminders(alice, [ref], NOW);
+    expect((await pushClaimedToOtherDevices(alice, claimed, FCM(1), NOW)).sent).toBe(0);
+    expect(sent).toHaveLength(0);
+  });
+
+  it("ignores ids that are not the caller's", async () => {
+    await device(alice, 2);
+    const ref = await task(bob, "Bob's task", minutes(0));
+    const out = await pushClaimedToOtherDevices(
+      alice,
+      [`${ref.taskId}:${ref.reminderId}`],
+      null,
+      NOW,
+    );
+    expect(out.sent).toBe(0);
   });
 });

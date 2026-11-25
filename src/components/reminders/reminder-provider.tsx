@@ -75,6 +75,17 @@ const getPermission = (): Permission =>
 
 const key = (item: ReminderItem) => `${item.id}@${item.at}`;
 
+/** This browser's push subscription, so the server does not push back what it already shows. */
+async function ownPushEndpoint(): Promise<string | null> {
+  try {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window)) return null;
+    const reg = await navigator.serviceWorker.getRegistration();
+    return (await reg?.pushManager.getSubscription())?.endpoint ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function ReminderProvider({
   bundle,
   children,
@@ -256,6 +267,7 @@ export function ReminderProvider({
       due.forEach((i) => attempted.current.add(key(i)));
       const res = await claimRemindersAction(
         due.map(({ taskId, reminderId }) => ({ taskId, reminderId })),
+        await ownPushEndpoint(),
       );
       if (!res.ok) {
         // Offline or signed out: try again on the next tick.

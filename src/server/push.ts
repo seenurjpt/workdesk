@@ -129,13 +129,20 @@ export interface SendOutcome {
 export async function sendPushToUser(
   userId: string,
   payload: PushPayload,
-  { urgency = "high" as const, ttlSec = 4 * 3600 } = {},
+  {
+    urgency = "high" as const,
+    ttlSec = 4 * 3600,
+    exceptEndpoint = null as string | null | undefined,
+  } = {},
 ): Promise<SendOutcome> {
   const vapid = vapidConfig();
   const outcome: SendOutcome = { sent: 0, failed: 0, removed: 0 };
   if (!vapid) return outcome;
   await connectDb();
-  const subs = await PushSubscription.find({ userId: new Types.ObjectId(userId) })
+  const subs = await PushSubscription.find({
+    userId: new Types.ObjectId(userId),
+    ...(exceptEndpoint ? { endpoint: { $ne: exceptEndpoint } } : {}),
+  })
     .limit(20)
     .lean();
   const body = encode(payload);
@@ -284,28 +291,96 @@ export async function dispatchDueReminders(
     result.users++;
     result.claimed += won.length;
 
-    const projectIds = [...new Set(won.map((i) => i.projectId).filter(Boolean))] as string[];
-    const names = new Map(
-      (projectIds.length
-        ? await Project.find({ _id: { $in: projectIds }, userId: doc._id })
-            .select("name")
-            .lean()
-        : []
-      ).map((p) => [String(p._id), p.name]),
-    );
-
-    const payloads = buildPayloads(won, names, user.timezone, now);
-    let delivered = 0;
-    for (const payload of payloads) {
-      const out = await sendPushToUser(user.id, payload);
-      delivered += out.sent;
-      result.sent += out.sent;
-      result.removed += out.removed;
-    }
+    const out = await pushItems(user.id, won, user.timezone, now);
+    result.sent += out.sent;
+    result.removed += out.removed;
     // Nothing reached any device (all transient errors): hand them back to the open app.
-    if (delivered === 0) await releaseClaims(user.id, won, now);
+    if (out.sent === 0) await releaseClaims(user.id, won, now);
   }
   return result;
+}
+
+async function pushItems(
+  userId: string,
+  items: DueItem[],
+  timezone: string,
+  now: Date,
+  exceptEndpoint?: string | null,
+): Promise<SendOutcome> {
+  const projectIds = [...new Set(items.map((i) => i.projectId).filter(Boolean))] as string[];
+  const names = new Map(
+    (projectIds.length
+      ? await Project.find({ _id: { $in: projectIds }, userId: new Types.ObjectId(userId) })
+          .select("name")
+          .lean()
+      : []
+    ).map((p) => [String(p._id), p.name]),
+  );
+  const total: SendOutcome = { sent: 0, failed: 0, removed: 0 };
+  for (const payload of buildPayloads(items, names, timezone, now)) {
+    const out = await sendPushToUser(userId, payload, { exceptEndpoint });
+    total.sent += out.sent;
+    total.failed += out.failed;
+    total.removed += out.removed;
+  }
+  return total;
+}
+
+/**
+ * An open WorkDesk claimed these reminders and is showing them on its own device. Push them to
+ * the person's other devices too, so the phone in their pocket still buzzes while the PC tab is
+ * open. `exceptEndpoint` is the claiming browser's own subscription, skipped to avoid a double.
+ */
+export async function pushClaimedToOtherDevices(
+  userId: string,
+  claimedIds: string[],
+  exceptEndpoint: string | null,
+  now = new Date(),
+): Promise<SendOutcome> {
+  const none: SendOutcome = { sent: 0, failed: 0, removed: 0 };
+  if (!vapidConfig() || claimedIds.length === 0) return none;
+  await connectDb();
+  const uid = new Types.ObjectId(userId);
+  const others = await PushSubscription.countDocuments({
+    userId: uid,
+    ...(exceptEndpoint ? { endpoint: { $ne: exceptEndpoint } } : {}),
+  });
+  if (others === 0) return none;
+
+  const wanted = new Map(
+    claimedIds.map((id) => {
+      const [taskId, reminderId] = id.split(":");
+      return [id, { taskId, reminderId }];
+    }),
+  );
+  const taskIds = [...new Set([...wanted.values()].map((w) => w.taskId))];
+  const [tasks, user] = await Promise.all([
+    Task.find({ _id: { $in: taskIds }, userId: uid })
+      .select("title dueAt allDay projectId reminders")
+      .lean(),
+    User.findById(uid).lean(),
+  ]);
+  if (!user) return none;
+  const items: DueItem[] = [];
+  for (const t of tasks) {
+    for (const r of t.reminders ?? []) {
+      const id = refId(String(t._id), String(r._id));
+      if (!wanted.has(id)) continue;
+      items.push({
+        id,
+        taskId: String(t._id),
+        reminderId: String(r._id),
+        title: t.title,
+        at: r.at,
+        dueAt: t.dueAt ?? null,
+        allDay: Boolean(t.allDay),
+        projectId: t.projectId ? String(t.projectId) : null,
+      });
+    }
+  }
+  if (items.length === 0) return none;
+  items.sort((a, b) => +a.at - +b.at);
+  return pushItems(userId, items, toUserDTO(user).timezone, now, exceptEndpoint);
 }
 
 function buildPayloads(

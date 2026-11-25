@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { z } from "zod";
 import { auth, signIn, signOut } from "@/lib/auth";
 import { rateLimit } from "@/lib/rate-limit";
@@ -72,7 +73,7 @@ import {
   instantiateTemplate,
 } from "./templates";
 import { advancePhase, startTimer, stopTimer } from "./timer";
-import { listDevices, removeDevice, type PushDeviceDTO } from "./push";
+import { listDevices, pushClaimedToOtherDevices, removeDevice, type PushDeviceDTO } from "./push";
 import { emptyTrash, purgeItem } from "./trash";
 import { getUserSettings, registerUser, updateUserSettings } from "./users";
 import { addStatus, removeStatus, renameStatus, reorderStatuses } from "./statuses";
@@ -316,10 +317,32 @@ export async function rescheduleTaskAction(raw: unknown): Promise<ActionResult<U
 // ---- reminders ----
 
 /** No revalidation: the scheduler updates its own state, and navigation refreshes the rest. */
-export async function claimRemindersAction(raw: unknown): Promise<ActionResult<string[]>> {
-  return run(async (userId) => claimReminders(userId, claimRemindersSchema.parse(raw)), {
-    revalidate: false,
-  });
+/**
+ * The open app claims due reminders before showing them. Whatever it wins is also pushed to the
+ * person's other devices, after the response so the in-app notification is not delayed.
+ * `endpoint` is this browser's own push subscription (skipped, it is already showing them).
+ */
+export async function claimRemindersAction(
+  raw: unknown,
+  endpoint?: string | null,
+): Promise<ActionResult<string[]>> {
+  return run(
+    async (userId) => {
+      const claimed = await claimReminders(userId, claimRemindersSchema.parse(raw));
+      const own = z.string().max(2000).nullish().parse(endpoint) ?? null;
+      if (claimed.length > 0) {
+        after(async () => {
+          try {
+            await pushClaimedToOtherDevices(userId, claimed, own);
+          } catch (error) {
+            console.error("[push] relay of in-app reminders failed", error);
+          }
+        });
+      }
+      return claimed;
+    },
+    { revalidate: false },
+  );
 }
 
 export async function reminderActionAction(
