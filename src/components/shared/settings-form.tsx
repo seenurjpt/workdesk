@@ -30,7 +30,8 @@ import { ASSISTANT_NAME } from "@/lib/voice-commands";
 import { useReminders } from "@/components/reminders/reminder-provider";
 import { PushSettings } from "@/components/reminders/push-settings";
 import type { ReminderPrefs } from "@/lib/reminders";
-import { TONES, playTone, type Tone } from "@/lib/sound";
+import { playTone } from "@/lib/sound";
+import { TonePicker } from "@/components/shared/tone-picker";
 import type { UserSettingsDTO } from "@/lib/types";
 import { logoutAction, updateSettingsAction } from "@/server/actions";
 
@@ -229,55 +230,43 @@ export function SettingsForm({ user, timezones }: { user: UserSettingsDTO; timez
               Play a sound when a reminder fires
             </label>
             {prefs.sound.enabled && (
-              <div className="grid items-end gap-4 sm:grid-cols-[1fr_1fr_auto]">
-                <div>
-                  <Label htmlFor="s-tone">Sound</Label>
-                  <Select
-                    id="s-tone"
-                    value={prefs.sound.tone}
-                    onValueChange={(v) =>
-                      setPrefs({
-                        ...prefs,
-                        sound: { ...prefs.sound, tone: v as Tone },
-                      })
-                    }
+              <div className="space-y-4">
+                <TonePicker
+                  value={prefs.sound.tone}
+                  volume={prefs.sound.volume}
+                  onChange={(tone) => setPrefs({ ...prefs, sound: { ...prefs.sound, tone } })}
+                />
+                <div className="grid items-end gap-4 sm:grid-cols-[1fr_auto]">
+                  <div>
+                    <Label id="s-volume-label">Volume</Label>
+                    <ElasticSlider
+                      id="s-volume"
+                      aria-labelledby="s-volume-label"
+                      leftIcon={<Volume1 className="size-5" />}
+                      rightIcon={<Volume2 className="size-5" />}
+                      min={0.1}
+                      max={1}
+                      step={0.05}
+                      value={prefs.sound.volume}
+                      display={`${Math.round(prefs.sound.volume * 100)}%`}
+                      onValueChange={(volume) =>
+                        setPrefs({ ...prefs, sound: { ...prefs.sound, volume } })
+                      }
+                    />
+                  </div>
+                  <Button
+                    variant="secondary"
+                    onClick={async () => {
+                      const ok = await playTone(prefs.sound.tone, prefs.sound.volume);
+                      if (!ok)
+                        toast.error(
+                          "Your browser blocked the sound. Click anywhere on the page and try again.",
+                        );
+                    }}
                   >
-                    {TONES.map((t) => (
-                      <option key={t.value} value={t.value}>
-                        {t.label}
-                      </option>
-                    ))}
-                  </Select>
+                    Play
+                  </Button>
                 </div>
-                <div>
-                  <Label id="s-volume-label">Volume</Label>
-                  <ElasticSlider
-                    id="s-volume"
-                    aria-labelledby="s-volume-label"
-                    leftIcon={<Volume1 className="size-5" />}
-                    rightIcon={<Volume2 className="size-5" />}
-                    min={0.1}
-                    max={1}
-                    step={0.05}
-                    value={prefs.sound.volume}
-                    display={`${Math.round(prefs.sound.volume * 100)}%`}
-                    onValueChange={(volume) =>
-                      setPrefs({ ...prefs, sound: { ...prefs.sound, volume } })
-                    }
-                  />
-                </div>
-                <Button
-                  variant="secondary"
-                  onClick={async () => {
-                    const ok = await playTone(prefs.sound.tone, prefs.sound.volume);
-                    if (!ok)
-                      toast.error(
-                        "Your browser blocked the sound. Click anywhere on the page and try again.",
-                      );
-                  }}
-                >
-                  Play
-                </Button>
               </div>
             )}
           </div>

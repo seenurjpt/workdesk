@@ -1,4 +1,5 @@
 import mongoose, { Schema, type InferSchemaType, type Model } from "mongoose";
+import { TONE_VALUES } from "@/lib/sound";
 
 const userSchema = new Schema(
   {
@@ -57,7 +58,7 @@ const userSchema = new Schema(
       morningSummary: { type: Boolean, default: false },
       sound: {
         enabled: { type: Boolean, default: true },
-        tone: { type: String, enum: ["chime", "bell", "pop"], default: "chime" },
+        tone: { type: String, enum: TONE_VALUES, default: "chime" },
         volume: { type: Number, default: 0.6 },
       },
     },

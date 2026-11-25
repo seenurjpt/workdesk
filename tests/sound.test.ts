@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SOUND_PREFS, TONES, clampVolume, toneSpec } from "@/lib/sound";
+import {
+  DEFAULT_SOUND_PREFS,
+  TONES,
+  TONE_VALUES,
+  clampVolume,
+  isTone,
+  toneSpec,
+} from "@/lib/sound";
 
 describe("tones", () => {
   it("every tone has audible, sane notes", () => {
@@ -27,5 +34,18 @@ describe("tones", () => {
     expect(clampVolume(0)).toBe(0.1);
     expect(clampVolume(0.5)).toBe(0.5);
     expect(clampVolume(NaN)).toBe(DEFAULT_SOUND_PREFS.volume);
+  });
+});
+
+describe("tone list", () => {
+  it("offers 7 tones with Chime as the default", () => {
+    expect(TONE_VALUES).toHaveLength(7);
+    expect(TONES.map((t) => t.value)).toEqual([...TONE_VALUES]);
+    expect(DEFAULT_SOUND_PREFS.tone).toBe("chime");
+  });
+  it("recognises only real tones", () => {
+    expect(isTone("sparkle")).toBe(true);
+    expect(isTone("airhorn")).toBe(false);
+    expect(isTone(undefined)).toBe(false);
   });
 });

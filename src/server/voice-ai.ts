@@ -20,6 +20,7 @@ import {
   type CommandVocabulary,
   type VoiceCommand,
 } from "@/lib/voice-commands";
+import { TONE_VALUES } from "@/lib/sound";
 import type { UserSettingsDTO } from "@/lib/types";
 import {
   AI_RESPONSE_JSON_SCHEMA,
@@ -274,7 +275,7 @@ When a request could be an action, prefer the action. If a request needs somethi
 - default_reminder — minutes before the due time for new timed tasks ("15", "60", "1440"), or "none".
 - quiet_hours, morning_summary, reminder_sound — "on" or "off".
 - quiet_hours_start, quiet_hours_end — "HH:MM", 24-hour (setting either also turns quiet hours on).
-- reminder_tone — "chime", "bell" or "pop".
+- reminder_tone — one of ${TONE_VALUES.map((t) => `"${t}"`).join(", ")} ("ding dong" → "dingdong").
 - reminder_volume — a percentage "10" to "100", or "up" / "down".
 - spoken_replies — "on" or "off" (whether you read your replies aloud).
 - voice_speed — "0.7" to "1.5", or "faster" / "slower".

@@ -63,6 +63,14 @@ describe("voice: checking Gemini's setting values", () => {
       value: null,
     });
     expect(settingFromAi("reminder_volume", "80")).toEqual({ key: "reminderVolume", value: 0.8 });
+    expect(settingFromAi("reminder_tone", "Ding dong")).toEqual({
+      key: "reminderTone",
+      value: "dingdong",
+    });
+    expect(settingFromAi("reminder_tone", "marimba")).toEqual({
+      key: "reminderTone",
+      value: "marimba",
+    });
   });
 
   it.each([

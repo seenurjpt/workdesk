@@ -9,7 +9,7 @@
  */
 
 import type { ReminderPrefs } from "@/lib/reminders";
-import type { Tone } from "@/lib/sound";
+import { TONE_VALUES, type Tone } from "@/lib/sound";
 
 /** Settings stored on the account (synced everywhere). */
 export type AccountSettingChange =
@@ -54,7 +54,7 @@ export const AI_SETTINGS = [
 ] as const;
 export type AiSetting = (typeof AI_SETTINGS)[number];
 
-const TONES: Tone[] = ["chime", "bell", "pop"];
+const TONES: readonly Tone[] = TONE_VALUES;
 export const VOICE_SPEED_MIN = 0.7;
 export const VOICE_SPEED_MAX = 1.5;
 const MAX_REMINDER_MIN = 7 * 24 * 60;
@@ -164,7 +164,8 @@ export function settingFromAi(
       return { key, value: on };
     }
     case "reminder_tone": {
-      const tone = value.toLowerCase() as Tone;
+      // "Ding dong", "ding-dong" and "dingdong" are the same tone.
+      const tone = value.toLowerCase().replace(/[\s-]+/g, "") as Tone;
       return TONES.includes(tone) ? { key: "reminderTone", value: tone } : null;
     }
     case "reminder_volume": {

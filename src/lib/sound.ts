@@ -1,10 +1,28 @@
-export type Tone = "chime" | "bell" | "pop";
+/** Every reminder tone. The single source for the model, validation, settings and voice. */
+export const TONE_VALUES = [
+  "chime",
+  "bell",
+  "pop",
+  "marimba",
+  "dingdong",
+  "sparkle",
+  "digital",
+] as const;
+export type Tone = (typeof TONE_VALUES)[number];
 
-export const TONES: { value: Tone; label: string }[] = [
-  { value: "chime", label: "Chime" },
-  { value: "bell", label: "Bell" },
-  { value: "pop", label: "Pop" },
+export const TONES: { value: Tone; label: string; hint: string }[] = [
+  { value: "chime", label: "Chime", hint: "Two soft rising notes" },
+  { value: "bell", label: "Bell", hint: "A struck bell" },
+  { value: "pop", label: "Pop", hint: "A short blip" },
+  { value: "marimba", label: "Marimba", hint: "Warm wooden notes" },
+  { value: "dingdong", label: "Ding-dong", hint: "A classic doorbell" },
+  { value: "sparkle", label: "Sparkle", hint: "A quick bright arpeggio" },
+  { value: "digital", label: "Digital", hint: "Two crisp beeps" },
 ];
+
+export function isTone(value: unknown): value is Tone {
+  return typeof value === "string" && (TONE_VALUES as readonly string[]).includes(value);
+}
 
 export interface SoundPrefs {
   enabled: boolean;
@@ -24,6 +42,8 @@ export interface NoteSpec {
   duration: number;
   /** 0 – 1, relative loudness before master volume */
   gain: number;
+  /** Oscillator shape. Defaults to a pure sine. */
+  wave?: "sine" | "triangle";
 }
 
 export function clampVolume(value: number): number {
@@ -52,6 +72,37 @@ export function toneSpec(tone: Tone): NoteSpec[] {
       return [
         { freq: 520, start: 0, duration: 0.12, gain: 0.9 },
         { freq: 780, start: 0.07, duration: 0.14, gain: 0.7 },
+      ];
+    case "marimba": {
+      // C5 E5 G5: short wooden strikes, each with a faint 4th harmonic for the "knock"
+      const notes = [523.25, 659.25, 783.99];
+      return notes.flatMap((freq, i) => [
+        { freq, start: i * 0.11, duration: 0.42, gain: 0.85 },
+        { freq: freq * 4, start: i * 0.11, duration: 0.08, gain: 0.15 },
+      ]);
+    }
+    case "dingdong":
+      // a two-tone doorbell: E5 then C5, both ringing out
+      return [
+        { freq: 659.25, start: 0, duration: 0.75, gain: 0.85 },
+        { freq: 659.25 * 2, start: 0, duration: 0.3, gain: 0.12 },
+        { freq: 523.25, start: 0.42, duration: 1.1, gain: 0.85 },
+        { freq: 523.25 * 2, start: 0.42, duration: 0.4, gain: 0.12 },
+      ];
+    case "sparkle":
+      // a fast rising C major arpeggio, bright triangle wave
+      return [1046.5, 1318.51, 1567.98, 2093].map((freq, i) => ({
+        freq,
+        start: i * 0.065,
+        duration: i === 3 ? 0.6 : 0.25,
+        gain: 0.55,
+        wave: "triangle" as const,
+      }));
+    case "digital":
+      // two short crisp beeps
+      return [
+        { freq: 1046.5, start: 0, duration: 0.11, gain: 0.6, wave: "triangle" },
+        { freq: 1046.5, start: 0.17, duration: 0.11, gain: 0.6, wave: "triangle" },
       ];
   }
 }
@@ -103,7 +154,7 @@ export async function playTone(tone: Tone, volume: number): Promise<boolean> {
   for (const note of toneSpec(tone)) {
     const osc = ctx.createOscillator();
     const env = ctx.createGain();
-    osc.type = "sine";
+    osc.type = note.wave ?? "sine";
     osc.frequency.value = note.freq;
     const t0 = now + note.start;
     // fast attack, exponential release: no clicks

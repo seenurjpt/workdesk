@@ -1,6 +1,6 @@
 import type { Types } from "mongoose";
 import { DEFAULT_REMINDER_PREFS } from "@/lib/reminders";
-import { clampVolume, type Tone } from "@/lib/sound";
+import { clampVolume, isTone } from "@/lib/sound";
 import type { NoteDTO, NoteListItem, ProjectDTO, TaskDTO, UserSettingsDTO } from "@/lib/types";
 
 interface TaskLean {
@@ -150,9 +150,9 @@ export function toUserDTO(u: {
       morningSummary: Boolean(u.reminderPrefs?.morningSummary),
       sound: {
         enabled: u.reminderPrefs?.sound?.enabled ?? DEFAULT_REMINDER_PREFS.sound.enabled,
-        tone: (["chime", "bell", "pop"].includes(u.reminderPrefs?.sound?.tone ?? "")
-          ? u.reminderPrefs?.sound?.tone
-          : DEFAULT_REMINDER_PREFS.sound.tone) as Tone,
+        tone: isTone(u.reminderPrefs?.sound?.tone)
+          ? u.reminderPrefs.sound.tone
+          : DEFAULT_REMINDER_PREFS.sound.tone,
         volume: clampVolume(u.reminderPrefs?.sound?.volume ?? DEFAULT_REMINDER_PREFS.sound.volume),
       },
     },

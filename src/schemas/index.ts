@@ -2,6 +2,7 @@ import { z } from "zod";
 import { MAX_OFFSET_MIN, MAX_REMINDERS_PER_TASK } from "@/lib/reminders";
 import { isAllowedPushEndpoint } from "@/lib/push";
 import { validateRrule } from "@/lib/recurrence";
+import { TONE_VALUES } from "@/lib/sound";
 import { parseHttpUrl } from "@/lib/url-links";
 
 export const objectId = z.string().regex(/^[0-9a-fA-F]{24}$/, "Invalid id");
@@ -174,7 +175,7 @@ export const settingsSchema = z.object({
       sound: z
         .object({
           enabled: z.boolean(),
-          tone: z.enum(["chime", "bell", "pop"]),
+          tone: z.enum(TONE_VALUES),
           volume: z.number().min(0.1).max(1),
         })
         .optional(),
