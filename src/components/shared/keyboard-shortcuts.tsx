@@ -10,7 +10,8 @@ import {
   type ReactNode,
 } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useAppRouter } from "@/hooks/use-app-router";
+import { withBusy } from "@/lib/busy";
 import { toast } from "sonner";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { SHORTCUTS, stepSequence, type SequenceState } from "@/lib/shortcuts";
@@ -29,12 +30,12 @@ export function useShortcutHelp(): ShortcutContextValue {
 }
 
 export function ShortcutProvider({ children }: { children: ReactNode }) {
-  const router = useRouter();
+  const router = useAppRouter();
   const [helpOpen, setHelpOpen] = useState(false);
   const sequence = useRef<SequenceState>({ pendingSince: null });
 
   const newNote = useCallback(async () => {
-    const res = await createNoteAction({});
+    const res = await withBusy(createNoteAction({}));
     if (!res.ok) return void toast.error(res.error);
     router.push(`/notes/${res.data.id}`);
   }, [router]);

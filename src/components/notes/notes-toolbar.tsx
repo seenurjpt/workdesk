@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
+import { useAppRouter } from "@/hooks/use-app-router";
+import { withBusy } from "@/lib/busy";
 import { CalendarClock, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -9,11 +11,11 @@ import { cn } from "@/lib/utils";
 import { createMeetingNoteAction, createNoteAction } from "@/server/actions";
 
 export function NewMeetingNoteButton() {
-  const router = useRouter();
+  const router = useAppRouter();
   const [busy, setBusy] = useState(false);
   async function create() {
     setBusy(true);
-    const res = await createMeetingNoteAction();
+    const res = await withBusy(createMeetingNoteAction());
     if (!res.ok) {
       setBusy(false);
       return void toast.error(res.error);
@@ -28,11 +30,11 @@ export function NewMeetingNoteButton() {
 }
 
 export function NewNoteButton({ variant = "accent" }: { variant?: "accent" | "primary" }) {
-  const router = useRouter();
+  const router = useAppRouter();
   const [busy, setBusy] = useState(false);
   async function create() {
     setBusy(true);
-    const res = await createNoteAction({});
+    const res = await withBusy(createNoteAction({}));
     if (!res.ok) {
       setBusy(false);
       return toast.error(res.error);
@@ -52,7 +54,7 @@ interface Facet {
 }
 
 export function NotesFilters({ tags, folders }: { tags: Facet[]; folders: Facet[] }) {
-  const router = useRouter();
+  const router = useAppRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const [q, setQ] = useState(params.get("q") ?? "");

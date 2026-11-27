@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { IntentLink } from "@/components/shared/intent-link";
 import { formatInTimeZone } from "date-fns-tz";
 import { Pin } from "lucide-react";
 import { PageContainer, PageHeader } from "@/components/layout/page-header";
@@ -64,7 +64,7 @@ export default async function NotesPage(props: PageProps<"/notes">) {
               key={n.id}
               className="border-border border-b py-1 transition-colors has-[a:focus-visible]:border-transparent has-[a:hover]:border-transparent"
             >
-              <Link
+              <IntentLink
                 href={`/notes/${n.id}`}
                 className="hover:bg-surface-soft -mx-3 block rounded-xl px-3 py-3 transition-colors duration-150"
               >
@@ -97,7 +97,7 @@ export default async function NotesPage(props: PageProps<"/notes">) {
                     </span>
                   ))}
                 </span>
-              </Link>
+              </IntentLink>
             </li>
           ))}
         </ul>

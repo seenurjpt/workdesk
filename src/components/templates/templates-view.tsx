@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useAppRouter } from "@/hooks/use-app-router";
+import { withBusy } from "@/lib/busy";
 import { CalendarClock, FileText, ListChecks, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -21,7 +22,7 @@ const ICON = { task_checklist: ListChecks, meeting_note: CalendarClock, note: Fi
 const KIND = { task_checklist: "Checklist", meeting_note: "Meeting note", note: "Note" } as const;
 
 export function TemplatesView({ templates }: { templates: TemplateDTO[] }) {
-  const router = useRouter();
+  const router = useAppRouter();
   const { open } = useTaskEditor();
   const [creating, setCreating] = useState(false);
   const [deleting, setDeleting] = useState<TemplateDTO | null>(null);
@@ -29,12 +30,12 @@ export function TemplatesView({ templates }: { templates: TemplateDTO[] }) {
 
   async function use(t: TemplateDTO) {
     setBusyId(t.id);
-    const res = await instantiateTemplateAction(t.id);
+    const res = await withBusy(instantiateTemplateAction(t.id));
     setBusyId(null);
     if (!res.ok) return void toast.error(res.error);
     if (res.data.kind === "note") return void router.push(`/notes/${res.data.id}`);
     toast.success("Task created from template", { description: t.name });
-    const task = await getTaskAction(res.data.id);
+    const task = await withBusy(getTaskAction(res.data.id));
     if (task.ok) open(task.data);
     router.refresh();
   }
@@ -118,7 +119,7 @@ function NewChecklistDialog({
   open: boolean;
   onOpenChange: (o: boolean) => void;
 }) {
-  const router = useRouter();
+  const router = useAppRouter();
   const [name, setName] = useState("");
   const [items, setItems] = useState("");
   const [error, setError] = useState<string>();

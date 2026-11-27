@@ -9,7 +9,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useRouter } from "next/navigation";
+import { useAppRouter } from "@/hooks/use-app-router";
+import { withBusy } from "@/lib/busy";
 import { useQuery } from "@tanstack/react-query";
 import { Command } from "cmdk";
 import {
@@ -145,7 +146,7 @@ const PRIORITIES: { value: PriorityValue; label: string }[] = [
 ];
 
 export function GlobalSearchHost() {
-  const router = useRouter();
+  const router = useAppRouter();
   const { isOpen, setOpen, query, setQuery } = useGlobalSearch();
   const { user } = useApp();
   const { open: openTask } = useTaskEditor();
@@ -268,7 +269,7 @@ export function GlobalSearchHost() {
         label: "New note",
         group: "Create",
         run: async () => {
-          const res = await createNoteAction({});
+          const res = await withBusy(createNoteAction({}));
           if (!res.ok) return void toast.error(res.error);
           close();
           router.push(`/notes/${res.data.id}`);
@@ -279,7 +280,7 @@ export function GlobalSearchHost() {
         label: "New meeting note",
         group: "Create",
         run: async () => {
-          const res = await createMeetingNoteAction();
+          const res = await withBusy(createMeetingNoteAction());
           if (!res.ok) return void toast.error(res.error);
           close();
           router.push(`/notes/${res.data.id}`);

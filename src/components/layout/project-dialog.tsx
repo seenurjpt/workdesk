@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useAppRouter } from "@/hooks/use-app-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -35,7 +35,7 @@ export function ProjectDialog({ open, onOpenChange, project }: Props) {
 }
 
 function ProjectForm({ project, onClose }: { project?: ProjectDTO; onClose: () => void }) {
-  const router = useRouter();
+  const router = useAppRouter();
   const [name, setName] = useState(project?.name ?? "");
   const [color, setColor] = useState<string>(project?.color ?? PROJECT_COLORS[0]);
   const [error, setError] = useState<string>();

@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useRouter } from "next/navigation";
+import { useAppRouter } from "@/hooks/use-app-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Volume2, VolumeOff, X } from "lucide-react";
 import { toast } from "sonner";
@@ -149,7 +149,7 @@ export function VoiceAssistantHost() {
 }
 
 function VoicePanel({ closing, onClose }: { closing: boolean; onClose: () => void }) {
-  const router = useRouter();
+  const router = useAppRouter();
   const qc = useQueryClient();
   const { user, projects, tags } = useApp();
   const globalSearch = useGlobalSearch();

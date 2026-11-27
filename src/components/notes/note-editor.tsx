@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useAppRouter } from "@/hooks/use-app-router";
+import { withBusy } from "@/lib/busy";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTrashFx } from "@/components/shared/trash-bin";
@@ -92,7 +93,7 @@ interface Props {
 }
 
 export function NoteEditor({ note, linkedTasks, folders }: Props) {
-  const router = useRouter();
+  const router = useAppRouter();
   const qc = useQueryClient();
   const { projects, user } = useApp();
   const fx = useTrashFx();
@@ -123,7 +124,7 @@ export function NoteEditor({ note, linkedTasks, folders }: Props) {
   });
   const handleOpen = useEvent(async (kind: "task" | "note", id: string) => {
     if (kind === "note") return void router.push(`/notes/${id}`);
-    const res = await getTaskAction(id);
+    const res = await withBusy(getTaskAction(id));
     if (res.ok) openTask(res.data);
     else toast.error("That task no longer exists");
   });

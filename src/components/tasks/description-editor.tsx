@@ -1,7 +1,7 @@
 "use client";
 
 import { EditorContent, useEditor } from "@tiptap/react";
-import { useRouter } from "next/navigation";
+import { useAppRouter } from "@/hooks/use-app-router";
 import { Bold, Italic, List, ListChecks, ListOrdered } from "lucide-react";
 import { useEvent } from "@/hooks/use-event";
 import { plainJson } from "@/lib/tiptap";
@@ -20,7 +20,7 @@ interface Props {
 }
 
 export function DescriptionEditor({ value, onChange, label, onNotePick, onNavigate }: Props) {
-  const router = useRouter();
+  const router = useAppRouter();
   const handleChange = useEvent(onChange);
   const handlePick = useEvent((item: MentionItem) => onNotePick?.(item));
   const handleOpen = useEvent((kind: "task" | "note", id: string) => {

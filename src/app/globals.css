@@ -1116,3 +1116,158 @@ html {
     display: none;
   }
 }
+
+/* ---- Loading feedback (components/shared/brand-loader.tsx, top-loader.tsx) ---- */
+.brand-loader {
+  overflow: visible;
+  animation: brand-breathe 1.6s ease-in-out infinite;
+}
+.brand-loader-tile {
+  fill: var(--accent);
+}
+.brand-loader-tick,
+.brand-loader-line {
+  fill: none;
+  stroke: #000;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+.brand-loader-tick {
+  stroke-width: 3;
+  animation: brand-tick 1.6s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+.brand-loader-line {
+  stroke-width: 2.2;
+  animation: brand-tick 1.6s cubic-bezier(0.65, 0, 0.35, 1) 0.18s infinite;
+}
+/* draw in, hold, then rub out in the same direction, so it reads as one continuous stroke */
+@keyframes brand-tick {
+  0% {
+    stroke-dashoffset: 1;
+  }
+  38%,
+  62% {
+    stroke-dashoffset: 0;
+  }
+  92%,
+  100% {
+    stroke-dashoffset: -1;
+  }
+}
+@keyframes brand-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(0.92);
+  }
+}
+
+.top-loader {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 2147482000;
+  height: 3px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s ease 0.15s;
+}
+.top-loader[data-state="loading"],
+.top-loader[data-state="done"] {
+  opacity: 1;
+}
+.top-loader[data-state="done"] {
+  opacity: 0;
+}
+.top-loader-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  border-radius: 0 999px 999px 0;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--accent) 60%, transparent),
+    var(--accent)
+  );
+  box-shadow:
+    0 0 10px var(--accent),
+    0 0 4px var(--accent);
+}
+/* the bright "comet" head at the leading edge */
+.top-loader-bar::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: -1px;
+  width: 80px;
+  height: 5px;
+  border-radius: 999px;
+  background: radial-gradient(ellipse at right, var(--accent), transparent 70%);
+  filter: blur(1px);
+}
+/* never "finishes" on its own: creeps towards 90% and slows, like real loading */
+.top-loader[data-state="loading"] .top-loader-bar {
+  animation: top-loader-trickle 9s cubic-bezier(0.08, 0.75, 0.2, 1) forwards;
+}
+.top-loader[data-state="done"] .top-loader-bar {
+  width: 100%;
+}
+@keyframes top-loader-trickle {
+  0% {
+    width: 0;
+  }
+  12% {
+    width: 35%;
+  }
+  100% {
+    width: 90%;
+  }
+}
+
+.loading-card {
+  position: fixed;
+  left: 50%;
+  bottom: calc(96px + env(safe-area-inset-bottom));
+  z-index: 2147482000;
+  display: flex;
+  align-items: center;
+  padding: 8px 16px 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.14);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, 12px) scale(0.96);
+  transition:
+    opacity 0.22s ease,
+    transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.loading-card[data-open="true"] {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+@media (min-width: 768px) {
+  .loading-card {
+    bottom: 32px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand-loader,
+  .brand-loader-tick,
+  .brand-loader-line {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+  .top-loader[data-state="loading"] .top-loader-bar {
+    animation: none;
+    width: 70%;
+  }
+  .loading-card {
+    transition: opacity 0.2s ease;
+    transform: translate(-50%, 0);
+  }
+}

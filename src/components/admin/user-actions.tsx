@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useAppRouter } from "@/hooks/use-app-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
@@ -29,7 +29,7 @@ export function UserActions({
   status: "active" | "suspended";
   isSelf: boolean;
 }) {
-  const router = useRouter();
+  const router = useAppRouter();
   const [dlg, setDlg] = useState<Dlg>(null);
   const [reason, setReason] = useState("");
   const [confirm, setConfirm] = useState("");

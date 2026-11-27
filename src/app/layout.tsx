@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter, Titillium_Web } from "next/font/google";
 import { Providers } from "@/components/shared/providers";
 import { AppSplash } from "@/components/shared/app-splash";
+import { TopLoader } from "@/components/shared/top-loader";
 import { SPLASH_INIT_SCRIPT } from "@/lib/app-splash";
 import { THEME_INIT_SCRIPT } from "@/lib/theme-init";
 import "./globals.css";
@@ -62,6 +63,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       </head>
       <body className="min-h-dvh">
         <AppSplash />
+        <TopLoader />
         <Providers>{children}</Providers>
       </body>
     </html>

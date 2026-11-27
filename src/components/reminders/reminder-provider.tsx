@@ -18,6 +18,7 @@ import { useApp } from "@/components/shared/user-context";
 import { useTaskEditor } from "@/components/tasks/task-editor-context";
 import { invalidateTaskQueries } from "@/hooks/use-task-mutations";
 import { useEvent } from "@/hooks/use-event";
+import { withBusy } from "@/lib/busy";
 import { useLocalStorageString } from "@/hooks/use-local-storage";
 import { dayKey } from "@/lib/dates";
 import { formatDue } from "@/lib/format";
@@ -160,7 +161,7 @@ export function ReminderProvider({
   });
 
   const openTask = useEvent(async (taskId: string) => {
-    const res = await getTaskAction(taskId);
+    const res = await withBusy(getTaskAction(taskId));
     if (res.ok) openEditor(res.data);
     else toast.error("That task no longer exists");
   });

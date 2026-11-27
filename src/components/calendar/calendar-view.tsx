@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { useRouter, usePathname } from "next/navigation";
+import { usePathname } from "next/navigation";
+import { useAppRouter } from "@/hooks/use-app-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   DndContext,
@@ -214,7 +215,7 @@ interface Props {
 
 export function CalendarView({ initial, mode, anchor, today }: Props) {
   const { user } = useApp();
-  const router = useRouter();
+  const router = useAppRouter();
   const pathname = usePathname();
   const qc = useQueryClient();
   const { open: openTask } = useTaskEditor();
