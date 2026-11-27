@@ -6,6 +6,7 @@
 
 import { normalizeName } from "@/lib/voice-input";
 import { parseSettingPhrase, type SettingChange } from "@/lib/voice-settings";
+import { parseTaskEdit, type TaskEdit } from "@/lib/voice-task-edit";
 
 /** The assistant's name, everywhere users see or hear it. */
 export const ASSISTANT_NAME = "Zeno";
@@ -21,6 +22,8 @@ const HAS_NAME = new RegExp(`\\b(?:${NAME_WORDS})\\b`, "i");
 export interface CommandVocabulary {
   projects: { id: string; name: string }[];
   tags: string[];
+  /** The person's custom statuses (the built-in ones are always known). */
+  statuses?: { key: string; name: string }[];
 }
 
 export type VoiceCommand =
@@ -31,6 +34,8 @@ export type VoiceCommand =
   | { type: "newMeeting" }
   | { type: "search"; query: string }
   | { type: "complete"; query: string }
+  /** Change an existing task: status (board column), project, priority, date or time. */
+  | { type: "editTask"; query: string; edit: TaskEdit }
   /** "toggle": flip whatever is showing now (light ↔ dark). */
   | { type: "theme"; value: "light" | "dark" | "system" | "toggle" }
   | { type: "setting"; change: SettingChange }
@@ -300,6 +305,10 @@ export function parseVoiceCommand(raw: string, vocab: CommandVocabulary): VoiceC
     if (query) return { type: "complete", query };
   }
 
+  // Change a task: "move X to in progress", "make X urgent", "reschedule X to friday 3 pm"
+  const edit = parseTaskEdit(text, vocab);
+  if (edit) return { type: "editTask", query: edit.query, edit: edit.edit };
+
   // Search
   const search = text.match(
     /^(?:search|find|look up|look for|show me|where is|where's)\s+(?:for\s+)?(?:my\s+)?(.+)$/i,
@@ -364,7 +373,7 @@ export function smallTalkReply(
   if (has("howAreYou")) parts.push("I'm doing great, thanks for asking!");
   if (has("whoAreYou")) {
     parts.push(
-      `I'm ${ASSISTANT_NAME}, your WorkDesk assistant. I can open pages, add tasks, search, mark tasks done, and start notes.`,
+      `I'm ${ASSISTANT_NAME}, your WorkDesk assistant. I can open pages, add tasks, change or finish them, search, and start notes.`,
     );
   }
   if (has("time")) {
@@ -401,6 +410,9 @@ export const VOICE_EXAMPLES = [
   "Add a task call Priya tomorrow at 5 pm",
   "Remind me to send the report on Friday",
   "Mark call Priya as done",
+  "Move call Priya to in progress",
+  "Reschedule call Priya to Friday at 3 pm",
+  "Make call Priya urgent",
   "Search for invoice",
   "New note called Sprint ideas",
   "Switch to dark mode",

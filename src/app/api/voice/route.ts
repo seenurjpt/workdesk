@@ -61,6 +61,7 @@ async function loadContext(userId: string): Promise<VoiceContext> {
     vocab: {
       projects: projects.map((p) => ({ id: p.id, name: p.name })),
       tags: tags.map((t) => t.tag),
+      statuses: (settings?.customStatuses ?? []).map((s) => ({ key: s.key, name: s.name })),
     },
     day,
     settings: settings ?? undefined,

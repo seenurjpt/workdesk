@@ -46,6 +46,9 @@ import {
   type VoiceCommand,
 } from "@/lib/voice-commands";
 import { pickBestTranscript, spokenToQuickAdd } from "@/lib/voice-input";
+import { describeEdit, resolveWhen, type TaskEdit } from "@/lib/voice-task-edit";
+import { statusName } from "@/lib/statuses";
+import type { TaskUpdate } from "@/schemas";
 import { SpeechNotice } from "@/components/voice/speech-notice";
 import { VoiceOrb, type OrbState } from "@/components/voice/voice-visuals";
 import { useMicLevel } from "@/hooks/use-mic-level";
@@ -156,7 +159,7 @@ function VoicePanel({ closing, onClose }: { closing: boolean; onClose: () => voi
   const { choose: chooseTheme } = useThemeChoice();
   const { resolvedTheme } = useTheme();
   const { timer, stop: stopTimer } = useFocus();
-  const { toggleDone } = useTaskMutations();
+  const { toggleDone, update } = useTaskMutations();
   const offline = useOffline();
   const [{ muted, rate }, setVoicePrefs] = useVoicePrefs();
 
@@ -172,7 +175,11 @@ function VoicePanel({ closing, onClose }: { closing: boolean; onClose: () => voi
   const aiCommand = useRef<{ transcript: string; command?: VoiceCommand } | null>(null);
 
   const names = { projects: projects.map((p) => p.name), tags: tags.map((t) => t.tag) };
-  const vocab = { projects: projects.map((p) => ({ id: p.id, name: p.name })), tags: names.tags };
+  const vocab = {
+    projects: projects.map((p) => ({ id: p.id, name: p.name })),
+    tags: names.tags,
+    statuses: user.customStatuses.map((s) => ({ key: s.key, name: s.name })),
+  };
 
   const finish = useCallback(
     (next: Phase, r: Reply, autoClose: boolean) => {
@@ -266,6 +273,71 @@ function VoicePanel({ closing, onClose }: { closing: boolean; onClose: () => voi
     finish("done", { text: `Marked “${match.title}” as done` }, true);
   }
 
+  async function editTask(query: string, edit: TaskEdit) {
+    if (!offline.online) {
+      return finish(
+        "confused",
+        { text: "Changing a task needs a connection. Try again when you're back online." },
+        false,
+      );
+    }
+    const res = await globalSearchAction(query);
+    if (!res.ok) return finish("confused", { text: res.error }, false);
+    const found = res.data.tasks.map((h) => h.task);
+    // Prefer open tasks; a finished one is only used when nothing open matches (e.g. "move X to to do").
+    const task = found.find((t) => t.status !== "done") ?? found[0];
+    if (!task) {
+      return finish("confused", { text: `I couldn't find a task matching “${query}”.` }, false);
+    }
+
+    const patch: TaskUpdate = {};
+    if (edit.status && edit.status !== task.status) patch.status = edit.status;
+    if (edit.projectId !== undefined) patch.projectId = edit.projectId;
+    if (edit.priority) patch.priority = edit.priority;
+    let whenLabel: string | undefined;
+    if (edit.when === null) patch.dueAt = null;
+    else if (edit.when !== undefined) {
+      const due = resolveWhen(edit.when, task, user.timezone);
+      if (!due) {
+        return finish(
+          "confused",
+          { text: `I couldn't work out the date “${edit.when}”. Try “tomorrow at 5 pm”.` },
+          false,
+        );
+      }
+      patch.dueAt = due.dueAt;
+      patch.allDay = due.allDay;
+      whenLabel = formatDue(due.dueAt.toISOString(), due.allDay, user.timezone).label;
+    }
+    const summary = describeEdit(edit, {
+      status: (key) => statusName(key, user.customStatuses, user.statusOrder),
+      project: (id) => projects.find((p) => p.id === id)?.name,
+      when: whenLabel,
+    });
+
+    // Done goes through the usual path (Undo toast, next occurrence of a repeating task).
+    const { status, ...rest } = patch;
+    if (status === "done") toggleDone.mutate({ task, done: true });
+    const others = status && status !== "done" ? { status, ...rest } : rest;
+    if (Object.keys(others).length > 0) {
+      try {
+        await update.mutateAsync({ id: task.id, patch: others });
+      } catch (error) {
+        return finish(
+          "confused",
+          { text: error instanceof Error ? error.message : "That change didn't save." },
+          false,
+        );
+      }
+    }
+    router.refresh();
+    finish(
+      "done",
+      { text: `“${task.title}”: ${summary}.`, say: `${task.title}, ${summary}` },
+      true,
+    );
+  }
+
   async function run(cmd: VoiceCommand) {
     switch (cmd.type) {
       case "navigate":
@@ -297,6 +369,8 @@ function VoicePanel({ closing, onClose }: { closing: boolean; onClose: () => voi
         return;
       case "complete":
         return complete(cmd.query);
+      case "editTask":
+        return editTask(cmd.query, cmd.edit);
       case "theme": {
         // "toggle" flips what is on screen now (so it also works when following the system).
         const value =
@@ -321,7 +395,7 @@ function VoicePanel({ closing, onClose }: { closing: boolean; onClose: () => voi
           "help",
           {
             text: "Try one of these:",
-            say: "You can open pages, add tasks, search, or mark tasks done.",
+            say: "You can open pages, add tasks, move or reschedule them, search, or mark tasks done.",
           },
           false,
         );

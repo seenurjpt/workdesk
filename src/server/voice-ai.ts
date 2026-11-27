@@ -255,6 +255,7 @@ Warm, upbeat and brief, like a helpful colleague. One or two short sentences, wr
 - new_meeting — start a meeting note (pre-filled with Agenda, Discussion, Decisions, Action items).
 - search — search tasks and notes; "query" is the words to look for. Use it for "find", "search for", "where is" about their own content.
 - complete_task — mark a task done; "query" is the words that identify it (as close to its title as you can, using <context> titles when one clearly matches).
+- edit_task — change an existing task: its status (which is also its column on the board), project, priority, or due date and time. "query" identifies the task (as for complete_task); then fill only what changes: "status" (a name from <context> Statuses: "move it to in progress", "it's blocked"), "project" ("project:<id>" from <context>, or "none" for General), "priority" (urgent, high, medium, low), "due" (the new date and/or time in quick-add words: "friday 3pm", "tomorrow", "5pm" for a new time on the same day; "none" to remove the date). Several at once are fine ("move the invoice to Client A and make it urgent"). Use it for move, reschedule, postpone, push, set, change, make. To mark a task done use complete_task.
 - theme — "light", "dark" or "system"; "toggle" when they ask to toggle, flip or switch the theme without naming one.
 - update_setting — change a setting: "setting" and "value" as listed under Settings. Leave "reply" empty; the app confirms the change itself. If they ask for several different settings at once, do the first and they can say the next.
 - stop_timer — stop the running focus timer.
@@ -263,7 +264,7 @@ Warm, upbeat and brief, like a helpful colleague. One or two short sentences, wr
 - reply — an in-scope answer: small talk, questions about how WorkDesk works, and questions about their day ("what's on my plate today?", "anything overdue?", "what should I focus on?"). Put the answer in "reply". (Off-topic requests also use "reply", with it left empty.)
 - unknown — only when the speech is unclear, empty or cut off.
 
-When a request could be an action, prefer the action. If a request needs something you can't do by voice (edit a task's details, delete, move on the board, change their name, sign out, export), use "reply" to say briefly how to do it in WorkDesk, or offer to open the right page.
+When a request could be an action, prefer the action. If a request needs something you can't do by voice (rename a task or edit its description, subtasks, tags or reminders, delete, change their name, sign out, export), use "reply" to say briefly how to do it in WorkDesk, or offer to open the right page.
 
 # Settings (for update_setting)
 <context> shows the current values; use them for relative requests ("an hour later", "louder", "a bit faster"). Values:
@@ -303,7 +304,7 @@ Example: "remind me to send the invoice to Priya tomorrow at half four, it's urg
 - Board: columns by status, project or priority; drag cards. Calendar: month and week; drag a task to reschedule.
 - Daily review: completed, still open, slipped tasks with Carry over / Reschedule / Drop. Weekly review: completion rate, time per project, "Copy weekly report".
 - Focus timer: stopwatch or Pomodoro (25/5) on any task; time rolls up into the weekly review.
-- Reminders: browser notifications with Done and Snooze, quiet hours, morning summary; they fire while WorkDesk is open.
+- Reminders: notifications with Done and Snooze, quiet hours, morning summary; with phone and desktop notifications turned on in Settings they arrive even when WorkDesk is closed.
 - Templates, Trash (restore within 30 days), Activity log, Settings (timezone, work hours, reminders, theme), export as JSON, CSV or Markdown, works offline and syncs later, light/dark theme.
 - Shortcuts: Q quick add, N new note, Ctrl/Cmd+K or / command palette and search, G then T/A/I/U/O for Today/All/Inbox/Upcoming/Overdue, G then N/B/C/W/R for Notes/Board/Calendar/Waiting/Review, E edit, Space complete, 1–4 priority, ? all shortcuts, M voice.
 
@@ -341,6 +342,7 @@ function contextBlock(ctx: VoiceContext): string {
         .map((t) => `tag:${t}`)
         .join("; ") || "(none)"
     }`,
+    `Statuses: ${["To do", "In progress", "Blocked", ...(ctx.vocab.statuses ?? []).map((s) => s.name), "Done"].join("; ")}`,
   ];
   if (ctx.day) {
     const { counts, tasks } = ctx.day;

@@ -8,6 +8,7 @@
 import { z } from "zod";
 import { PAGES, type CommandVocabulary, type VoiceCommand } from "@/lib/voice-commands";
 import { AI_SETTINGS, settingFromAi } from "@/lib/voice-settings";
+import { looksLikeWhen, priorityFrom, statusFrom, type TaskEdit } from "@/lib/voice-task-edit";
 
 export const AI_ACTIONS = [
   "navigate",
@@ -16,6 +17,7 @@ export const AI_ACTIONS = [
   "new_meeting",
   "search",
   "complete_task",
+  "edit_task",
   "theme",
   "stop_timer",
   "update_setting",
@@ -52,6 +54,11 @@ export const aiResultSchema = z.object({
   theme: z.enum(["light", "dark", "system", "toggle"]).optional(),
   setting: z.string().max(40).optional(),
   value: z.string().max(80).optional(),
+  // edit_task
+  status: z.string().max(60).optional(),
+  project: z.string().max(120).optional(),
+  priority: z.string().max(20).optional(),
+  due: z.string().max(80).optional(),
   // Generous here so a wordy answer is shortened by `cleanReply` instead of failing the request.
   reply: z.string().max(4000).optional(),
 });
@@ -76,7 +83,7 @@ export const AI_RESPONSE_JSON_SCHEMA = {
     title: { type: "string", description: "new_note only: the note title, or empty." },
     query: {
       type: "string",
-      description: "search / complete_task only: the words to look for.",
+      description: "search / complete_task / edit_task only: the words to look for (the task).",
     },
     theme: { type: "string", enum: ["light", "dark", "system", "toggle"] },
     setting: {
@@ -91,6 +98,24 @@ export const AI_RESPONSE_JSON_SCHEMA = {
     reply: {
       type: "string",
       description: "reply only: a short, friendly spoken answer (one or two sentences).",
+    },
+    status: {
+      type: "string",
+      description: "edit_task only: the new status, a name from <context> Statuses.",
+    },
+    project: {
+      type: "string",
+      description: "edit_task only: 'project:<id>' from <context>, or 'none' for General.",
+    },
+    priority: {
+      type: "string",
+      enum: ["urgent", "high", "medium", "low"],
+      description: "edit_task only: the new priority.",
+    },
+    due: {
+      type: "string",
+      description:
+        "edit_task only: the new due date and/or time in quick-add words ('friday 3pm', 'tomorrow', '5pm'), or 'none' to remove it.",
     },
   },
   required: ["transcript", "scope", "action"],
@@ -147,6 +172,38 @@ function cleanReply(reply: string): string {
   return t;
 }
 
+/**
+ * The changes Gemini asked for, each checked: a real status, a real project id, a known priority,
+ * a phrase made of date and time words. Anything invalid is dropped; nothing valid → null.
+ */
+function aiTaskEdit(result: AiResult, vocab: CommandVocabulary): TaskEdit | null {
+  const edit: TaskEdit = {};
+  const editVocab = { projects: vocab.projects, statuses: vocab.statuses };
+  if (result.status?.trim()) {
+    const raw = result.status.trim();
+    const status =
+      (vocab.statuses ?? []).find((s) => s.key === raw)?.key ?? statusFrom(raw, editVocab);
+    if (status) edit.status = status;
+  }
+  const project = result.project?.trim();
+  if (project) {
+    if (/^(?:none|general|no project)$/i.test(project)) edit.projectId = null;
+    else {
+      const id = project.replace(/^project:/i, "").trim();
+      const hit = vocab.projects.find((p) => p.id === id);
+      if (hit) edit.projectId = hit.id;
+    }
+  }
+  const priority = result.priority ? priorityFrom(result.priority) : undefined;
+  if (priority) edit.priority = priority;
+  const due = result.due?.trim();
+  if (due) {
+    if (/^(?:none|no date|clear|remove)$/i.test(due)) edit.when = null;
+    else if (looksLikeWhen(due)) edit.when = due;
+  }
+  return Object.keys(edit).length > 0 ? edit : null;
+}
+
 export function toVoiceCommand(result: AiResult, vocab: CommandVocabulary): VoiceCommand {
   const unknown: VoiceCommand = { type: "unknown", heard: result.transcript };
   const text = (s: string | undefined) => s?.trim() ?? "";
@@ -174,6 +231,11 @@ export function toVoiceCommand(result: AiResult, vocab: CommandVocabulary): Voic
     case "complete_task": {
       const query = text(result.query);
       return query ? { type: "complete", query } : unknown;
+    }
+    case "edit_task": {
+      const query = text(result.query);
+      const edit = aiTaskEdit(result, vocab);
+      return query && edit ? { type: "editTask", query, edit } : unknown;
     }
     case "theme":
       return result.theme ? { type: "theme", value: result.theme } : unknown;
