@@ -20,6 +20,7 @@ import { CtaGridScan } from "@/components/landing/cta-grid-scan";
 import { Bento } from "@/components/landing/bento";
 import { Reveal } from "@/components/landing/reveal";
 import { TryIt } from "@/components/landing/try-it";
+import { ShowcaseVideo } from "@/components/landing/showcase-video";
 import { ClearPrivateCache } from "@/components/shared/clear-private-cache";
 import { Button } from "@/components/ui/button";
 import { auth } from "@/lib/auth";
@@ -162,6 +163,31 @@ export default async function LandingPage() {
             ))}
           </div>
         </div>
+
+        <section
+          id="showcase"
+          aria-labelledby="showcase-heading"
+          className="mx-auto w-full max-w-[1200px] scroll-mt-16 px-4 pt-24 md:px-8"
+        >
+          <Reveal>
+            <h2
+              id="showcase-heading"
+              className="font-heading mx-auto max-w-3xl text-center text-[30px] leading-tight font-bold min-[400px]:text-[36px] sm:text-[52px]"
+            >
+              See it{" "}
+              <span className="lp-mark box-decoration-clone px-1 whitespace-nowrap">in action</span>
+              .
+            </h2>
+            <p className="text-muted-strong mx-auto mt-5 max-w-xl text-center text-lg font-light">
+              Plan the day, capture a task in one sentence, and keep notes linked to the work.
+            </p>
+          </Reveal>
+          <Reveal delay={100}>
+            <div className="border-border mt-10 overflow-hidden rounded-2xl border shadow-[0_24px_60px_-24px_rgb(0_0_0/0.35)] sm:rounded-3xl md:mt-14">
+              <ShowcaseVideo label="A short tour of WorkDesk: planning the day, adding tasks and linking notes." />
+            </div>
+          </Reveal>
+        </section>
 
         <section
           aria-labelledby="quick-heading"
